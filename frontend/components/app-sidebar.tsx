@@ -44,6 +44,12 @@ const accountNav = [
     { title: "Settings", url: "/settings", icon: Settings },
 ];
 
+function getNavItemClass(isActive: boolean) {
+    return isActive
+        ? "bg-gold/15 font-medium text-gold ring-1 ring-inset ring-gold/30 transition-colors hover:bg-gold/20 hover:text-gold data-active:bg-gold/15 data-active:text-gold data-[active=true]:bg-gold/15 data-[active=true]:text-gold [&>svg]:text-gold"
+        : "text-sidebar-foreground/80 transition-colors hover:bg-gold/10 hover:text-gold [&>svg]:transition-colors hover:[&>svg]:text-gold";
+}
+
 interface AppSidebarProps {
     user?: {
         name?: string;
@@ -70,8 +76,12 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
             <SidebarHeader className="border-b border-sidebar-border py-3">
                 <SidebarMenu>
                     <SidebarMenuItem>
-                        <SidebarMenuButton size="lg" render={<Link href="/dashboard" />}>
-                            <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-sm border border-[#d4af37]/60 bg-sidebar-accent p-1">
+                        <SidebarMenuButton
+                            size="lg"
+                            render={<Link href="/dashboard" />}
+                            className="transition-colors hover:bg-gold/10"
+                        >
+                            <div className="flex aspect-square size-8 shrink-0 items-center justify-center rounded-sm border border-gold/60 bg-sidebar-accent p-1">
                                 <Image
                                     src="/logo.svg"
                                     alt="The Daily Prophet"
@@ -110,17 +120,13 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                                             render={<Link href={item.url} />}
                                             isActive={isActive}
                                             tooltip={item.title}
-                                            className={
-                                                isActive
-                                                    ? "bg-sidebar-accent font-medium text-[#d4af37] hover:bg-sidebar-accent hover:text-[#d4af37]"
-                                                    : "text-sidebar-foreground/80 hover:text-sidebar-foreground"
-                                            }
+                                            className={getNavItemClass(isActive)}
                                         >
                                             <item.icon className="size-4" />
                                             <span>{item.title}</span>
                                         </SidebarMenuButton>
                                         {item.badge && (
-                                            <SidebarMenuBadge className="font-mono text-[10px]">
+                                            <SidebarMenuBadge className="bg-gold/15 font-mono text-[10px] text-gold">
                                                 {item.badge}
                                             </SidebarMenuBadge>
                                         )}
@@ -139,18 +145,17 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                         <SidebarMenu>
                             {accountNav.map((item) => {
                                 const isActive =
-                                    pathname === item.url || pathname.startsWith(`${item.url}/`);
+                                    item.url === "/profile"
+                                        ? pathname === "/profile"
+                                        : pathname === item.url ||
+                                        pathname.startsWith(`${item.url}/`);
                                 return (
                                     <SidebarMenuItem key={item.title}>
                                         <SidebarMenuButton
                                             render={<Link href={item.url} />}
                                             isActive={isActive}
                                             tooltip={item.title}
-                                            className={
-                                                isActive
-                                                    ? "bg-sidebar-accent font-medium text-[#d4af37] hover:bg-sidebar-accent hover:text-[#d4af37]"
-                                                    : "text-sidebar-foreground/80 hover:text-sidebar-foreground"
-                                            }
+                                            className={getNavItemClass(isActive)}
                                         >
                                             <item.icon className="size-4" />
                                             <span>{item.title}</span>
@@ -171,8 +176,9 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                             size="lg"
                             render={<Link href="/profile" />}
                             tooltip={user?.name ?? "Profile"}
+                            className="transition-colors hover:bg-gold/10"
                         >
-                            <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-[#d4af37]/70 bg-sidebar-accent font-serif text-xs font-semibold text-[#d4af37]">
+                            <div className="flex size-8 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/70 bg-sidebar-accent font-serif text-xs font-semibold text-gold">
                                 {user?.imageUrl ? (
                                     <img
                                         src={user.imageUrl}
@@ -199,7 +205,7 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                             <SidebarMenuButton
                                 onClick={onLogout}
                                 tooltip="Sign out"
-                                className="text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                                className="text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive"
                             >
                                 <LogOut className="size-4" />
                                 <span>Sign out</span>
@@ -209,7 +215,7 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                 </SidebarMenu>
             </SidebarFooter>
 
-            <SidebarRail />
+            <SidebarRail className="hover:after:bg-gold/50" />
         </Sidebar>
     );
 }

@@ -42,31 +42,39 @@ export default function RootAppLayout({
         >
             <AppSidebar user={user} />
 
-            <SidebarInset className="min-h-svh bg-background text-foreground">
+            <SidebarInset className="relative isolate min-h-svh bg-background text-foreground">
+                {/* Full-viewport fixed House texture */}
                 {houseTheme && (
                     <div
                         aria-hidden="true"
-                        className="pointer-events-none absolute inset-x-0 top-0 z-0 h-72 bg-cover bg-center opacity-25 mask-[linear-gradient(to_bottom,black_0%,transparent_100%)] light:opacity-15"
-                        style={{
-                            backgroundImage: houseTheme.heroBgUrl
-                                ? `url("${houseTheme.heroBgUrl}")`
-                                : houseTheme.fallbackGradient,
-                        }}
-                    />
+                        className="pointer-events-none fixed inset-0 z-0"
+                    >
+                        <div
+                            className="size-full bg-cover bg-center bg-no-repeat opacity-40 light:opacity-15"
+                            style={{
+                                backgroundImage: houseTheme.heroBgUrl
+                                    ? `url("${houseTheme.heroBgUrl}")`
+                                    : houseTheme.fallbackGradient,
+                            }}
+                        />
+                        {/* Gentle edge vignette so feed cards stay crisp against the stardust */}
+                        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,transparent_25%,var(--background)_100%)] opacity-60" />
+                    </div>
                 )}
-                <header className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-border bg-background/85 px-4 backdrop-blur">
+
+                <header className="sticky top-0 z-20 flex h-12 items-center justify-between border-b border-border bg-background/65 px-4 backdrop-blur-md">
                     <div className="flex items-center gap-3">
                         <SidebarTrigger className="hidden text-foreground hover:bg-accent md:inline-flex" />
                         <div className="hidden h-4 w-px bg-border md:block" />
                         <span className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
-              Daily Prophet · Edition
-            </span>
+        Daily Prophet · Edition
+      </span>
                     </div>
 
                     <ThemeToggle />
                 </header>
 
-                <main className="flex-1 px-4 pt-4 pb-24 md:px-6 md:py-6">
+                <main className="relative z-10 flex-1 px-4 pt-4 pb-24 md:px-6 md:py-6">
                     {children}
                 </main>
             </SidebarInset>
