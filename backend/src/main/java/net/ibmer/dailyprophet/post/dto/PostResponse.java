@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Builder
@@ -21,10 +22,10 @@ public class PostResponse {
     private Boolean isDeleted;
     private Boolean isArchived;
 
-    private Integer likesCount;
     private Integer commentsCount;
-    private Integer sharesCount;
-    private Integer savesCount;
+    private Set<UUID> likedBy;
+    private Set<UUID> sharedBy;
+    private Set<UUID> savedBy;
 
     private List<String> mediaUrls;
 }
