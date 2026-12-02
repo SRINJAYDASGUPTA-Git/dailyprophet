@@ -9,9 +9,12 @@ import {
     Check,
     ChevronLeft,
     ChevronRight,
+    Film,
+    Layers,
     MessageSquare,
     MoreHorizontal,
     Pencil,
+    Play,
     Send,
     Sparkles,
     Trash2,
@@ -21,17 +24,22 @@ import {
 import axiosInstance from "@/utils/axiosInstance";
 import { toast } from "@/components/ui/toast";
 import { useUser } from "@/providers/UserContext";
+import { LikedByModal } from "@/components/liked-by-modal";
 import type { PostResponse, UserLeanResponse } from "@/types";
 
 interface DispatchPostProps {
     post: PostResponse;
     author?: UserLeanResponse;
+    /** "feed" = full broadsheet card (default), "grid" = compact square tile for /explore */
+    variant?: "feed" | "grid";
     initialLiked?: boolean;
     initialSaved?: boolean;
     initialFollowing?: boolean;
     /** Optional expandable comments section rendered directly inside the card */
     commentsOpen?: boolean;
     commentsSlot?: React.ReactNode;
+    /** Triggered when clicking a grid tile in variant="grid" */
+    onTileClick?: (post: PostResponse) => void;
     /** Override built-in API calls if you manage state at the feed level */
     onLike?: (postId: string, nextLiked: boolean) => Promise<void> | void;
     onSave?: (postId: string, nextSaved: boolean) => Promise<void> | void;
@@ -45,9 +53,22 @@ interface DispatchPostProps {
 type IdCollection = string[] | Set<string>;
 type UserRefCollection = Array<string | { id?: string }> | Set<string>;
 
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)(\?.*)?$/i;
+
+function isVideoUrl(url: string): boolean {
+    return VIDEO_EXT_RE.test(url);
+}
+
 function getCollectionSize(collection?: IdCollection): number {
     if (!collection) return 0;
     return Array.isArray(collection) ? collection.length : collection.size;
+}
+
+function toIdArray(collection?: IdCollection): string[] {
+    if (!collection) return [];
+    return Array.isArray(collection)
+        ? collection.filter(Boolean)
+        : Array.from(collection).filter(Boolean);
 }
 
 function hasUserId(collection?: IdCollection, userId?: string): boolean {
@@ -106,14 +127,57 @@ function getInitials(name?: string): string {
         .join("");
 }
 
+function MediaPlate({
+                        url,
+                        alt,
+                        className,
+                        interactive = false,
+                    }: {
+    url: string;
+    alt: string;
+    className?: string;
+    interactive?: boolean;
+}) {
+    if (isVideoUrl(url)) {
+        return interactive ? (
+            <video
+                src={url}
+                controls
+                playsInline
+                preload="metadata"
+                className={className}
+            />
+        ) : (
+            <div className="relative size-full bg-zinc-950">
+                <video
+                    src={url}
+                    muted
+                    playsInline
+                    preload="metadata"
+                    className={className}
+                />
+                <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
+                    <span className="flex size-10 items-center justify-center rounded-full border border-gold/60 bg-card/85 text-gold backdrop-blur">
+                        <Play className="size-4 fill-current pl-0.5" />
+                    </span>
+                </span>
+            </div>
+        );
+    }
+
+    return <img src={url} alt={alt} loading="lazy" className={className} />;
+}
+
 export function DispatchPost({
                                  post,
                                  author,
+                                 variant = "feed",
                                  initialLiked,
                                  initialSaved,
                                  initialFollowing,
                                  commentsOpen = false,
                                  commentsSlot,
+                                 onTileClick,
                                  onLike,
                                  onSave,
                                  onDelete,
@@ -128,6 +192,11 @@ export function DispatchPost({
     const [liked, setLiked] = useState(
         () => initialLiked ?? hasUserId(post.likedBy, currentUser?.id)
     );
+    const [likedByIds, setLikedByIds] = useState<string[]>(() =>
+        toIdArray(post.likedBy)
+    );
+    const [likedByOpen, setLikedByOpen] = useState(false);
+
     const [saved, setSaved] = useState(
         () => initialSaved ?? hasUserId(post.savedBy, currentUser?.id)
     );
@@ -188,6 +257,7 @@ export function DispatchPost({
 
     useEffect(() => {
         setLikesCount(getCollectionSize(post.likedBy));
+        setLikedByIds(toIdArray(post.likedBy));
         setSavesCount(getCollectionSize(post.savedBy));
         setSharesCount(getCollectionSize(post.sharedBy));
     }, [post.likedBy, post.savedBy, post.sharedBy]);
@@ -207,6 +277,7 @@ export function DispatchPost({
     if (currentUserLoading || !currentUser) return null;
 
     if (post.isDeleted || deletedLocally) {
+        if (variant === "grid") return null;
         return (
             <article className="mx-auto w-full max-w-xl rounded-sm border border-border bg-card/60 px-5 py-4 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
                 [ This dispatch has been redacted from the archives ]
@@ -221,7 +292,7 @@ export function DispatchPost({
     const followingAuthor =
         Boolean(initialFollowing) ||
         followedLocally ||
-        isFollowingAuthor(currentUser.following, authorId);
+        isFollowingAuthor((currentUser as any).following, authorId);
     const showFollowButton = !isOwner && Boolean(authorId) && !followingAuthor;
 
     const media = post.mediaUrls?.filter(Boolean) ?? [];
@@ -229,6 +300,112 @@ export function DispatchPost({
     const caption = post.caption?.trim() ?? "";
     const isLongCaption = caption.length > 260;
     const profileHref = authorId ? `/profile/${authorId}` : "#";
+
+    // =========================================================
+    // EXPLORE GRID TILE VARIANT (First image only, no caption)
+    // =========================================================
+    if (variant === "grid") {
+        const firstMedia = media[0];
+        const hasMultipleMedia = media.length > 1;
+        const firstIsVideo = Boolean(firstMedia && isVideoUrl(firstMedia));
+
+        const handleOpenTile = () => {
+            if (onTileClick) {
+                onTileClick(post);
+            } else if (post.id) {
+                router.push(`/post/${post.id}`);
+            }
+        };
+
+        return (
+            <button
+                type="button"
+                onClick={handleOpenTile}
+                aria-label={`Open dispatch by ${author?.name ?? "correspondent"}`}
+                className="group relative aspect-square w-full overflow-hidden rounded-xs border border-border bg-card text-left transition-colors hover:border-gold/60 focus:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+            >
+                {firstMedia ? (
+                    firstIsVideo ? (
+                        <video
+                            src={firstMedia}
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                    ) : (
+                        <img
+                            src={firstMedia}
+                            alt={`Dispatch by ${author?.name ?? "correspondent"}`}
+                            loading="lazy"
+                            className="size-full object-cover transition-transform duration-500 group-hover:scale-105"
+                        />
+                    )
+                ) : (
+                    /* Fallback for text-only dispatches in the grid */
+                    <div className="flex size-full flex-col justify-between bg-card p-3.5 sm:p-4">
+                        <div className="border-t-2 border-foreground/70 pt-0.5">
+                            <div className="border-t border-gold/50" />
+                        </div>
+                        <p className="line-clamp-4 border-l-2 border-gold/75 pl-2.5 font-serif text-xs leading-relaxed text-card-foreground/90 sm:text-sm">
+                            {caption || "Untitled dispatch"}
+                        </p>
+                        <p className="truncate font-mono text-[10px] tracking-wider text-muted-foreground">
+                            @{author?.username ?? "correspondent"}
+                        </p>
+                    </div>
+                )}
+
+                {/* Top-right indicators: multi-image & video icons */}
+                {(hasMultipleMedia || firstIsVideo) && (
+                    <div className="pointer-events-none absolute top-2 right-2 z-10 flex items-center gap-1">
+                        {firstIsVideo && (
+                            <span
+                                title="Moving plate"
+                                className="inline-flex size-6 items-center justify-center rounded-xs border border-white/15 bg-zinc-950/75 text-white shadow-sm backdrop-blur-xs"
+                            >
+                                <Film className="size-3.5" />
+                            </span>
+                        )}
+                        {hasMultipleMedia && (
+                            <span
+                                title={`${media.length} plates`}
+                                className="inline-flex size-6 items-center justify-center rounded-xs border border-gold/40 bg-zinc-950/75 text-gold shadow-sm backdrop-blur-xs"
+                            >
+                                <Layers className="size-3.5" />
+                            </span>
+                        )}
+                    </div>
+                )}
+
+                {/* Hover Stats Overlay */}
+                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/60 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+                    <div className="flex items-center gap-4 font-mono text-xs font-semibold text-white tabular-nums">
+                        <span className="inline-flex items-center gap-1.5">
+                            <Sparkles
+                                className={`size-4 ${liked ? "text-gold" : "text-white"}`}
+                            />
+                            {likesCount}
+                        </span>
+                        <span className="inline-flex items-center gap-1.5">
+                            <MessageSquare className="size-4" />
+                            {post.commentsCount ?? 0}
+                        </span>
+                    </div>
+
+                    {author?.username && (
+                        <span className="absolute right-2.5 bottom-2 left-2.5 truncate font-mono text-[10px] tracking-wide text-zinc-200/90">
+                            @{author.username}
+                        </span>
+                    )}
+                </div>
+            </button>
+        );
+    }
+
+    // =========================================================
+    // FULL BROADSHEET FEED CARD VARIANT
+    // =========================================================
 
     const handleFollow = async () => {
         if (!authorId || isFollowingBusy || followingAuthor) return;
@@ -263,9 +440,21 @@ export function DispatchPost({
         if (!post.id || isLiking) return;
 
         const nextLiked = !liked;
+        const prevLikedByIds = likedByIds;
+        const uid = currentUser.id;
+
         setIsLiking(true);
         setLiked(nextLiked);
-        setLikesCount((c) => Math.max(0, c + (nextLiked ? 1 : -1)));
+
+        if (uid) {
+            setLikedByIds((prev) =>
+                nextLiked
+                    ? prev.includes(uid)
+                        ? prev
+                        : [uid, ...prev]
+                    : prev.filter((id) => id !== uid)
+            );
+        }
 
         try {
             if (onLike) {
@@ -277,7 +466,7 @@ export function DispatchPost({
             }
         } catch {
             setLiked(!nextLiked);
-            setLikesCount((c) => Math.max(0, c + (nextLiked ? -1 : 1)));
+            setLikedByIds(prevLikedByIds);
             toast.add({
                 title: "Could not update endorsement",
                 description: "Please try again in a moment.",
@@ -469,7 +658,7 @@ export function DispatchPost({
                             </button>
 
                             {menuOpen && (
-                                <div className="absolute right-0 top-9 z-20 w-40 overflow-hidden rounded-sm border border-border bg-popover p-1 text-popover-foreground shadow-md">
+                                <div className="absolute top-9 right-0 z-20 w-40 overflow-hidden rounded-sm border border-border bg-popover p-1 text-popover-foreground shadow-md">
                                     {onEditClick && (
                                         <button
                                             type="button"
@@ -533,9 +722,10 @@ export function DispatchPost({
                         {activeMediaIdx !== null ? (
                             /* Interactive Plate Viewer */
                             <div className="relative aspect-4/3 w-full overflow-hidden bg-background">
-                                <img
-                                    src={media[activeMediaIdx]}
+                                <MediaPlate
+                                    url={media[activeMediaIdx]}
                                     alt={`Plate ${activeMediaIdx + 1}`}
+                                    interactive
                                     className="size-full object-contain"
                                 />
                                 {media.length > 1 && (
@@ -544,7 +734,7 @@ export function DispatchPost({
                                             type="button"
                                             onClick={() => cycleMedia(-1)}
                                             aria-label="Previous plate"
-                                            className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full border border-border bg-card/85 p-1.5 text-foreground backdrop-blur transition-colors hover:border-gold hover:text-gold"
+                                            className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full border border-border bg-card/85 p-1.5 text-foreground backdrop-blur transition-colors hover:border-gold hover:text-gold"
                                         >
                                             <ChevronLeft className="size-4" />
                                         </button>
@@ -552,7 +742,7 @@ export function DispatchPost({
                                             type="button"
                                             onClick={() => cycleMedia(1)}
                                             aria-label="Next plate"
-                                            className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full border border-border bg-card/85 p-1.5 text-foreground backdrop-blur transition-colors hover:border-gold hover:text-gold"
+                                            className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full border border-border bg-card/85 p-1.5 text-foreground backdrop-blur transition-colors hover:border-gold hover:text-gold"
                                         >
                                             <ChevronRight className="size-4" />
                                         </button>
@@ -561,7 +751,7 @@ export function DispatchPost({
                                 <button
                                     type="button"
                                     onClick={() => setActiveMediaIdx(null)}
-                                    className="absolute right-2 top-2 rounded-xs border border-gold/40 bg-card/90 px-2 py-0.5 font-mono text-[10px] tracking-widest text-gold uppercase backdrop-blur"
+                                    className="absolute top-2 right-2 rounded-xs border border-gold/40 bg-card/90 px-2 py-0.5 font-mono text-[10px] tracking-widest text-gold uppercase backdrop-blur"
                                 >
                                     {media.length > 1 ? "Grid" : "Close"} ·{" "}
                                     {activeMediaIdx + 1}/{media.length}
@@ -569,17 +759,26 @@ export function DispatchPost({
                             </div>
                         ) : media.length === 1 ? (
                             /* Single Plate */
-                            <button
-                                type="button"
-                                onClick={() => setActiveMediaIdx(0)}
-                                className="block w-full overflow-hidden focus:outline-none"
-                            >
-                                <img
-                                    src={media[0]}
+                            isVideoUrl(media[0]) ? (
+                                <MediaPlate
+                                    url={media[0]}
                                     alt="Dispatch plate"
-                                    className="max-h-110 w-full object-cover transition-transform duration-500 hover:scale-[1.015]"
+                                    interactive
+                                    className="max-h-110 w-full bg-zinc-950 object-contain"
                                 />
-                            </button>
+                            ) : (
+                                <button
+                                    type="button"
+                                    onClick={() => setActiveMediaIdx(0)}
+                                    className="block w-full overflow-hidden focus:outline-none"
+                                >
+                                    <MediaPlate
+                                        url={media[0]}
+                                        alt="Dispatch plate"
+                                        className="max-h-110 w-full object-cover transition-transform duration-500 hover:scale-[1.015]"
+                                    />
+                                </button>
+                            )
                         ) : media.length === 2 ? (
                             /* Diptych */
                             <div className="grid grid-cols-2 gap-1.5">
@@ -590,8 +789,8 @@ export function DispatchPost({
                                         onClick={() => setActiveMediaIdx(idx)}
                                         className="aspect-4/5 overflow-hidden focus:outline-none"
                                     >
-                                        <img
-                                            src={url}
+                                        <MediaPlate
+                                            url={url}
                                             alt={`Plate ${idx + 1}`}
                                             className="size-full object-cover transition-transform duration-500 hover:scale-[1.02]"
                                         />
@@ -599,15 +798,15 @@ export function DispatchPost({
                                 ))}
                             </div>
                         ) : (
-                            /* Asymmetric Broadsheet Spread (3+ images) */
+                            /* Asymmetric Broadsheet Spread (3+ plates) */
                             <div className="grid h-72 grid-cols-3 gap-1.5">
                                 <button
                                     type="button"
                                     onClick={() => setActiveMediaIdx(0)}
                                     className="col-span-2 h-full overflow-hidden focus:outline-none"
                                 >
-                                    <img
-                                        src={media[0]}
+                                    <MediaPlate
+                                        url={media[0]}
                                         alt="Primary plate"
                                         className="size-full object-cover transition-transform duration-500 hover:scale-[1.02]"
                                     />
@@ -618,8 +817,8 @@ export function DispatchPost({
                                         onClick={() => setActiveMediaIdx(1)}
                                         className="h-full overflow-hidden focus:outline-none"
                                     >
-                                        <img
-                                            src={media[1]}
+                                        <MediaPlate
+                                            url={media[1]}
                                             alt="Secondary plate"
                                             className="size-full object-cover transition-transform duration-500 hover:scale-[1.02]"
                                         />
@@ -629,8 +828,8 @@ export function DispatchPost({
                                         onClick={() => setActiveMediaIdx(2)}
                                         className="relative h-full overflow-hidden focus:outline-none"
                                     >
-                                        <img
-                                            src={media[2]}
+                                        <MediaPlate
+                                            url={media[2]}
                                             alt="Third plate"
                                             className="size-full object-cover"
                                         />
@@ -660,22 +859,64 @@ export function DispatchPost({
             {/* Ledger Action Footer */}
             <footer className="flex items-center justify-between border-t border-border bg-background/40 px-3 py-2">
                 <div className="flex items-center gap-1">
-                    {/* Like (Endorse) */}
-                    <button
-                        type="button"
-                        onClick={handleLike}
-                        disabled={isLiking}
-                        aria-pressed={liked}
-                        title={liked ? "Remove endorsement" : "Endorse"}
-                        className={`inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-mono text-xs tabular-nums transition-colors ${
-                            liked
-                                ? "bg-primary text-primary-foreground"
-                                : "text-muted-foreground hover:bg-accent hover:text-foreground"
-                        }`}
-                    >
-                        <Sparkles className={`size-3.5 ${liked ? "text-gold" : ""}`} />
-                        <span>{likesCount}</span>
-                    </button>
+                    {/* Like (Endorse) + Clickable Liked-By Count */}
+                    {likesCount === 0 ? (
+                        <button
+                            type="button"
+                            onClick={handleLike}
+                            disabled={isLiking}
+                            aria-pressed={liked}
+                            title="Endorse"
+                            className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-mono text-xs tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                        >
+                            <Sparkles className="size-3.5" />
+                            <span>0</span>
+                        </button>
+                    ) : (
+                        <div
+                            className={`inline-flex items-center overflow-hidden rounded-sm transition-colors ${
+                                liked
+                                    ? "bg-primary text-primary-foreground"
+                                    : "text-muted-foreground hover:bg-accent/60"
+                            }`}
+                        >
+                            <button
+                                type="button"
+                                onClick={handleLike}
+                                disabled={isLiking}
+                                aria-pressed={liked}
+                                title={liked ? "Remove endorsement" : "Endorse"}
+                                className={`inline-flex items-center py-1.5 pr-1.5 pl-2.5 transition-colors ${
+                                    liked
+                                        ? "hover:opacity-85"
+                                        : "hover:bg-accent hover:text-foreground"
+                                }`}
+                            >
+                                <Sparkles className={`size-3.5 ${liked ? "text-gold" : ""}`} />
+                            </button>
+
+                            <span
+                                aria-hidden="true"
+                                className={`h-3.5 w-px ${
+                                    liked ? "bg-primary-foreground/20" : "bg-border"
+                                }`}
+                            />
+
+                            <button
+                                type="button"
+                                onClick={() => setLikedByOpen(true)}
+                                title="View endorsements"
+                                aria-label={`View ${likesCount} endorsement${likesCount === 1 ? "" : "s"}`}
+                                className={`py-1.5 pr-2.5 pl-1.5 font-mono text-xs tabular-nums transition-colors ${
+                                    liked
+                                        ? "hover:text-gold"
+                                        : "hover:bg-accent hover:text-gold"
+                                }`}
+                            >
+                                {likesCount}
+                            </button>
+                        </div>
+                    )}
 
                     {/* Comment */}
                     <button
@@ -738,6 +979,18 @@ export function DispatchPost({
                     {commentsSlot}
                 </div>
             )}
+
+            <LikedByModal
+                open={likedByOpen}
+                onClose={() => setLikedByOpen(false)}
+                userIds={likedByIds}
+                onFollowStateChange={(targetId, nowFollowing) => {
+                    if (targetId === authorId) {
+                        setFollowedLocally(nowFollowing);
+                    }
+                }}
+            />
+
         </article>
     );
 }

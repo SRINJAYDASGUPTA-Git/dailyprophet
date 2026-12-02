@@ -1,16 +1,16 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import {useEffect, useState} from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import {useRouter} from "next/navigation";
+import {Eye, EyeOff, Loader2} from "lucide-react";
 
-import { cn } from "@/lib/utils";
-import axios from "@/utils/axiosInstance";
-import { useUser } from "@/providers/UserContext";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Field, FieldGroup, FieldLabel } from "@/components/ui/field";
+import {cn} from "@/lib/utils";
+import axiosInstance from "@/utils/axiosInstance";
+import {useUser} from "@/providers/UserContext";
+import {Button} from "@/components/ui/button";
+import {Input} from "@/components/ui/input";
+import {Field, FieldGroup, FieldLabel} from "@/components/ui/field";
 
 type LoginFormProps = {
     className?: string;
@@ -39,10 +39,11 @@ export function LoginForm({ className, ...props }: LoginFormProps) {
         setError("");
 
         try {
-            const result = await axios.post("/auth/login", {
+            const result = await axiosInstance.post("/auth/login", {
                 email,
                 password,
             });
+            console.log(result)
 
             if (result.status !== 200) {
                 setError(result.data.message || "Something went wrong.");
@@ -50,8 +51,8 @@ export function LoginForm({ className, ...props }: LoginFormProps) {
             }
 
             const data = result.data;
-            localStorage.setItem("access_token", data.data.access_token);
-            localStorage.setItem("refresh_token", data.data.refresh_token);
+            localStorage.setItem("access_token", data.access_token);
+            localStorage.setItem("refresh_token", data.refresh_token);
 
             await refreshUser();
             router.push("/dashboard");
