@@ -123,6 +123,126 @@
   --sidebar-ring: #9a781c;
 }
 
+/* HUFFLEPUFF — Burnished Badger Amber & Warm Obsidian */
+:root[data-house="hufflepuff"] {
+  --background: oklch(0.145 0.009 75);
+  --card: oklch(0.198 0.013 75);
+  --popover: oklch(0.198 0.013 75);
+  --gold: #e5b83b;
+  --accent: oklch(0.255 0.02 78);
+  --border: oklch(0.82 0.09 82 / 14%);
+  --ring: #e5b83b;
+  --sidebar: oklch(0.17 0.011 75);
+  --sidebar-primary: #e5b83b;
+  --sidebar-accent: oklch(0.245 0.022 78);
+  --sidebar-border: oklch(0.82 0.09 82 / 14%);
+  --sidebar-ring: #e5b83b;
+}
+
+:root.light[data-house="hufflepuff"] {
+  --background: #f7f2e3;
+  --card: #fffdf6;
+  --popover: #fffdf6;
+  --gold: #9a6b08;
+  --accent: #efe6ca;
+  --border: rgba(133, 93, 12, 0.17);
+  --ring: #9a6b08;
+  --sidebar: #fcf8eb;
+  --sidebar-accent: #f2e8cc;
+  --sidebar-border: rgba(133, 93, 12, 0.16);
+  --sidebar-ring: #9a6b08;
+}
+
+/* GRYFFINDOR — Deep Scarlet Ink & Warm Hearth Charcoal */
+:root[data-house="gryffindor"] {
+  --background: oklch(0.145 0.011 22);
+  --card: oklch(0.198 0.015 22);
+  --popover: oklch(0.198 0.015 22);
+  --gold: #ef6461;
+  --accent: oklch(0.255 0.024 22);
+  --border: oklch(0.74 0.1 22 / 15%);
+  --ring: #ef6461;
+  --sidebar: oklch(0.17 0.013 22);
+  --sidebar-primary: #ef6461;
+  --sidebar-accent: oklch(0.245 0.026 22);
+  --sidebar-border: oklch(0.74 0.1 22 / 15%);
+  --sidebar-ring: #ef6461;
+}
+
+:root.light[data-house="gryffindor"] {
+  --background: #f7f0ed;
+  --card: #fffcfb;
+  --popover: #fffcfb;
+  --gold: #a32222;
+  --accent: #f0e1dc;
+  --border: rgba(145, 34, 34, 0.16);
+  --ring: #a32222;
+  --sidebar: #fdf8f6;
+  --sidebar-accent: #f3e4df;
+  --sidebar-border: rgba(145, 34, 34, 0.15);
+  --sidebar-ring: #a32222;
+}
+
+/* SLYTHERIN — Editorial Emerald & Deep Pine Slate */
+:root[data-house="slytherin"] {
+  --background: oklch(0.142 0.011 162);
+  --card: oklch(0.195 0.015 162);
+  --popover: oklch(0.195 0.015 162);
+  --gold: #34c78a;
+  --accent: oklch(0.25 0.024 162);
+  --border: oklch(0.75 0.09 162 / 14%);
+  --ring: #34c78a;
+  --sidebar: oklch(0.168 0.013 162);
+  --sidebar-primary: #34c78a;
+  --sidebar-accent: oklch(0.24 0.026 162);
+  --sidebar-border: oklch(0.75 0.09 162 / 14%);
+  --sidebar-ring: #34c78a;
+}
+
+:root.light[data-house="slytherin"] {
+  --background: #eff5f2;
+  --card: #fbfefd;
+  --popover: #fbfefd;
+  --gold: #146b4b;
+  --accent: #dfece5;
+  --border: rgba(20, 107, 75, 0.16);
+  --ring: #146b4b;
+  --sidebar: #f7fbf9;
+  --sidebar-accent: #e4f0e9;
+  --sidebar-border: rgba(20, 107, 75, 0.15);
+  --sidebar-ring: #146b4b;
+}
+
+/* RAVENCLAW — Sapphire Ink & Midnight Indigo */
+:root[data-house="ravenclaw"] {
+  --background: oklch(0.145 0.013 252);
+  --card: oklch(0.198 0.018 252);
+  --popover: oklch(0.198 0.018 252);
+  --gold: #63a4ff;
+  --accent: oklch(0.255 0.028 252);
+  --border: oklch(0.75 0.09 252 / 15%);
+  --ring: #63a4ff;
+  --sidebar: oklch(0.17 0.015 252);
+  --sidebar-primary: #63a4ff;
+  --sidebar-accent: oklch(0.245 0.03 252);
+  --sidebar-border: oklch(0.75 0.09 252 / 15%);
+  --sidebar-ring: #63a4ff;
+}
+
+:root.light[data-house="ravenclaw"] {
+  --background: #f0f4f8;
+  --card: #fbfdff;
+  --popover: #fbfdff;
+  --gold: #1f4ea3;
+  --accent: #e1e8f3;
+  --border: rgba(31, 78, 163, 0.16);
+  --ring: #1f4ea3;
+  --sidebar: #f7fafd;
+  --sidebar-accent: #e6edf7;
+  --sidebar-border: rgba(31, 78, 163, 0.15);
+  --sidebar-ring: #1f4ea3;
+}
+
 @layer base {
   * {
     @apply border-border outline-ring/50;

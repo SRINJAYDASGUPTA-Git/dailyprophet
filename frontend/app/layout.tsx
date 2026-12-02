@@ -48,13 +48,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <script
                 dangerouslySetInnerHTML={{
                     __html: `
-          (function () {
-            try {
-              var t = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
-              document.documentElement.classList.add(t);
-            } catch (e) {}
-          })();
-        `,
+      (function () {
+        try {
+          var t = localStorage.getItem('theme') === 'light' ? 'light' : 'dark';
+          document.documentElement.classList.add(t);
+          var h = localStorage.getItem('dp-house');
+          if (h && /^(hufflepuff|gryffindor|slytherin|ravenclaw)$/.test(h)) {
+            document.documentElement.dataset.house = h;
+          }
+        } catch (e) {}
+      })();
+    `,
                 }}
             />
             <title>The Dailyprophet</title>
