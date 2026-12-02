@@ -69,10 +69,10 @@ export interface PostResponse {
     ownerId?: string;
     isDeleted?: boolean;
     isArchived?: boolean;
-    likesCount?: number;
     commentsCount?: number;
-    sharesCount?: number;
-    savesCount?: number;
+    likedBy?: string[];
+    sharedBy?: string[];
+    savedBy?: string[];
     mediaUrls?: string[];
 }
 

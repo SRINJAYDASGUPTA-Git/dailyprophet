@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import {
     Archive,
     Bookmark,
@@ -36,6 +37,20 @@ interface DispatchPostProps {
     onEditClick?: (post: PostResponse) => void;
     onCommentClick?: (postId: string) => void;
     onShare?: (postId: string) => Promise<void> | void;
+}
+
+type IdCollection = string[] | Set<string>;
+
+function getCollectionSize(collection?: IdCollection): number {
+    if (!collection) return 0;
+    return Array.isArray(collection) ? collection.length : collection.size;
+}
+
+function hasUserId(collection?: IdCollection, userId?: string): boolean {
+    if (!collection || !userId) return false;
+    return Array.isArray(collection)
+        ? collection.includes(userId)
+        : collection.has(userId);
 }
 
 function formatStaticDate(timestamp?: string): string {
@@ -79,8 +94,8 @@ function getInitials(name?: string): string {
 export function DispatchPost({
                                  post,
                                  author,
-                                 initialLiked = false,
-                                 initialSaved = false,
+                                 initialLiked,
+                                 initialSaved,
                                  commentsOpen = false,
                                  commentsSlot,
                                  onLike,
@@ -90,13 +105,28 @@ export function DispatchPost({
                                  onCommentClick,
                                  onShare,
                              }: DispatchPostProps) {
-    const { user: currentUser } = useUser();
+    const { user: currentUser, loading: currentUserLoading } = useUser();
+    const router = useRouter();
 
-    const [liked, setLiked] = useState(initialLiked);
-    const [saved, setSaved] = useState(initialSaved);
-    const [likesCount, setLikesCount] = useState(post.likesCount ?? 0);
-    const [savesCount, setSavesCount] = useState(post.savesCount ?? 0);
-    const [sharesCount, setSharesCount] = useState(post.sharesCount ?? 0);
+    const [liked, setLiked] = useState(
+        () => initialLiked ?? hasUserId(post.likedBy, currentUser?.id)
+    );
+    const [saved, setSaved] = useState(
+        () => initialSaved ?? hasUserId(post.savedBy, currentUser?.id)
+    );
+    const [shared, setShared] = useState(() =>
+        hasUserId(post.sharedBy, currentUser?.id)
+    );
+
+    const [likesCount, setLikesCount] = useState(() =>
+        getCollectionSize(post.likedBy)
+    );
+    const [savesCount, setSavesCount] = useState(() =>
+        getCollectionSize(post.savedBy)
+    );
+    const [sharesCount, setSharesCount] = useState(() =>
+        getCollectionSize(post.sharedBy)
+    );
 
     const [isLiking, setIsLiking] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
@@ -108,7 +138,7 @@ export function DispatchPost({
     const [justShared, setJustShared] = useState(false);
     const [menuOpen, setMenuOpen] = useState(false);
 
-    // Compute relative time client-side to avoid Next.js 16 prerender/hydration warnings
+    // Compute relative time client-side to avoid Next.js prerender/hydration warnings
     const [displayDate, setDisplayDate] = useState(() =>
         formatStaticDate(post.timestamp)
     );
@@ -116,22 +146,32 @@ export function DispatchPost({
     const menuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
+        if (!currentUser && !currentUserLoading) {
+            router.push("/login");
+        }
+    }, [currentUser, currentUserLoading, router]);
+
+    useEffect(() => {
         setDisplayDate(formatRelativeDate(post.timestamp));
     }, [post.timestamp]);
 
     useEffect(() => {
-        setLiked(initialLiked);
-    }, [initialLiked]);
+        setLiked(initialLiked ?? hasUserId(post.likedBy, currentUser?.id));
+    }, [initialLiked, post.likedBy, currentUser?.id]);
 
     useEffect(() => {
-        setSaved(initialSaved);
-    }, [initialSaved]);
+        setSaved(initialSaved ?? hasUserId(post.savedBy, currentUser?.id));
+    }, [initialSaved, post.savedBy, currentUser?.id]);
 
     useEffect(() => {
-        setLikesCount(post.likesCount ?? 0);
-        setSavesCount(post.savesCount ?? 0);
-        setSharesCount(post.sharesCount ?? 0);
-    }, [post.likesCount, post.savesCount, post.sharesCount]);
+        setShared(hasUserId(post.sharedBy, currentUser?.id));
+    }, [post.sharedBy, currentUser?.id]);
+
+    useEffect(() => {
+        setLikesCount(getCollectionSize(post.likedBy));
+        setSavesCount(getCollectionSize(post.savedBy));
+        setSharesCount(getCollectionSize(post.sharedBy));
+    }, [post.likedBy, post.savedBy, post.sharedBy]);
 
     // Close owner menu on outside click
     useEffect(() => {
@@ -145,6 +185,8 @@ export function DispatchPost({
         return () => document.removeEventListener("mousedown", handleClickOutside);
     }, [menuOpen]);
 
+    if (currentUserLoading || !currentUser) return null;
+
     if (post.isDeleted || deletedLocally) {
         return (
             <article className="mx-auto w-full max-w-xl rounded-sm border border-border bg-card/60 px-5 py-4 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
@@ -154,7 +196,7 @@ export function DispatchPost({
     }
 
     const isOwner = Boolean(
-        currentUser?.id && post.ownerId && currentUser.id === post.ownerId
+        currentUser.id && post.ownerId && currentUser.id === post.ownerId
     );
     const media = post.mediaUrls?.filter(Boolean) ?? [];
     const hasMedia = media.length > 0;
@@ -249,11 +291,13 @@ export function DispatchPost({
 
             if (onShare) {
                 await onShare(post.id);
-                setSharesCount((c) => c + 1);
+                if (!shared) {
+                    setShared(true);
+                    setSharesCount((c) => c + 1);
+                }
             }
-        } catch (err: any) {
-            // Ignore user cancelling native share sheet
-            if (err?.name !== "AbortError") {
+        } catch (err: unknown) {
+            if (!(err instanceof Error && err.name === "AbortError")) {
                 toast.add({
                     title: "Could not share link",
                     description: "Copy the URL manually from your browser.",
@@ -328,9 +372,9 @@ export function DispatchPost({
                             {author?.name ?? "Anonymous Correspondent"}
                         </p>
                         <div className="flex items-center gap-1.5 font-mono text-[11px] tracking-wide text-muted-foreground">
-              <span className="truncate">
-                @{author?.username ?? "correspondent"}
-              </span>
+                            <span className="truncate">
+                                @{author?.username ?? "correspondent"}
+                            </span>
                             <span aria-hidden="true">·</span>
                             <time dateTime={post.timestamp} className="shrink-0">
                                 {displayDate}
@@ -343,9 +387,9 @@ export function DispatchPost({
                 <div className="flex shrink-0 items-center gap-2">
                     {post.isArchived && (
                         <span className="inline-flex items-center gap-1 rounded-sm border border-gold/40 bg-background/60 px-2 py-0.5 font-mono text-[10px] font-medium tracking-widest text-gold uppercase">
-              <Archive className="size-3" />
-              Archived
-            </span>
+                            <Archive className="size-3" />
+                            Archived
+                        </span>
                     )}
 
                     {isOwner && (
@@ -455,8 +499,8 @@ export function DispatchPost({
                                     onClick={() => setActiveMediaIdx(null)}
                                     className="absolute right-2 top-2 rounded-xs border border-gold/40 bg-card/90 px-2 py-0.5 font-mono text-[10px] tracking-widest text-gold uppercase backdrop-blur"
                                 >
-                                    {media.length > 1 ? "Grid" : "Close"} · {activeMediaIdx + 1}/
-                                    {media.length}
+                                    {media.length > 1 ? "Grid" : "Close"} ·{" "}
+                                    {activeMediaIdx + 1}/{media.length}
                                 </button>
                             </div>
                         ) : media.length === 1 ? (
@@ -477,7 +521,7 @@ export function DispatchPost({
                             <div className="grid grid-cols-2 gap-1.5">
                                 {media.map((url, idx) => (
                                     <button
-                                        key={url + idx}
+                                        key={`${url}-${idx}`}
                                         type="button"
                                         onClick={() => setActiveMediaIdx(idx)}
                                         className="aspect-4/5 overflow-hidden focus:outline-none"
@@ -537,9 +581,12 @@ export function DispatchPost({
                         )}
 
                         <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-              <span>
-                Fig. {media.length === 1 ? "01" : `01–0${media.length}`}
-              </span>
+                            <span>
+                                Fig.{" "}
+                                {media.length === 1
+                                    ? "01"
+                                    : `01–${String(media.length).padStart(2, "0")}`}
+                            </span>
                             <span>The Daily Prophet</span>
                         </div>
                     </div>
