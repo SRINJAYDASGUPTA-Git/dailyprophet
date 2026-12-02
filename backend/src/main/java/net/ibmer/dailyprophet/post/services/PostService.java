@@ -54,7 +54,8 @@ public class PostService {
 
         Pageable pageable = PageRequest.of(page, size);
 
-        Page<Post> posts= postRepository.findAllByOwnerAndIsArchivedAndIsDeleted(user, isArchived, false, pageable);
+//        Page<Post> posts= postRepository.findAllByOwnerAndIsArchivedAndIsDeleted(user, isArchived, false, pageable);
+        Page<Post> posts= postRepository.findAllByOwnerAndIsArchivedAndIsDeletedOrderByTimestampDesc(user, isArchived, false, pageable);
 
         List<PostResponse> postResponses = posts.stream().map(postMapper::toPostResponse).toList();
 

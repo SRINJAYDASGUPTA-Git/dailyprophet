@@ -13,6 +13,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 import java.util.Map;
 import java.util.regex.Pattern;
@@ -28,6 +29,14 @@ public class UserController {
 //    private static final Pattern UID_PATTERN = Pattern.compile("^[0-9a-fA-F-]{36}$");
 //    private final AuthenticationService authenticationService;
 
+    @GetMapping("/search")
+    public ResponseEntity<List<UserLeanResponse>> searchUsers(
+            @RequestParam(name = "q", defaultValue = "") String query,
+            @RequestParam(name = "limit", defaultValue = "10") int limit
+    ) {
+        return ResponseEntity.ok(userService.searchUsers(query, limit));
+    }
+    
     @GetMapping("/me")
     @Operation(
             summary = "Get Current User",

@@ -15,6 +15,7 @@ import net.ibmer.dailyprophet.user.models.User;
 import net.ibmer.dailyprophet.user.repositories.UserRepository;
 import net.ibmer.dailyprophet.wand.models.Wand;
 import net.ibmer.dailyprophet.wand.repositories.WandRepo;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
@@ -22,6 +23,8 @@ import org.springframework.web.client.RestTemplate;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
+import java.util.Collections;
+import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
 import java.util.regex.Matcher;
@@ -45,6 +48,32 @@ public class UserServices {
     private final WandRepo wandRepo;
     private final PatronusRepo patronusRepo;
 
+    @Transactional
+    public List<UserLeanResponse> searchUsers(String rawQuery, int limit) {
+        if (rawQuery == null) {
+            return Collections.emptyList ();
+        }
+
+        String clean = rawQuery.trim ().replaceFirst ("^@+", "").toLowerCase ();
+        if (clean.isEmpty ()) {
+            return Collections.emptyList ();
+        }
+
+        // Escape LIKE wildcards so typing "%" or "_" doesn't dump the whole table
+        String escaped = clean
+                .replace ("!", "!!")
+                .replace ("%", "!%")
+                .replace ("_", "!_");
+
+        int safeLimit = Math.clamp (limit, 1, 20);
+
+        return userRepository.quickSearchUsers (
+                clean,
+                escaped + "%",
+                "%" + escaped + "%",
+                PageRequest.of (0, safeLimit)
+        );
+    }
     @Transactional
     public UserFullResponse getCurrentUser(Authentication connectedUser) {
         if (connectedUser == null || !(connectedUser.getPrincipal() instanceof User principal)) {
@@ -76,11 +105,15 @@ public class UserServices {
 
     @Transactional
     public void followUser(Authentication connectedUser, UUID toFollow){
-        User me = (User) connectedUser.getPrincipal();
-
-        if(me == null){
+        User principalUser = (User) connectedUser.getPrincipal();
+        
+        if(principalUser == null){
             throw new UnauthorizedException("Login Please");
         }
+        
+        User me = userRepository.findById (principalUser.getId ()).orElseThrow (
+                () -> new NoSuchElementException ("User not found")
+        );
 
         User toFollowUser = userRepository.findById(toFollow).orElseThrow(()-> new NoSuchElementException("User Not Found"));
 
@@ -95,11 +128,15 @@ public class UserServices {
 
     @Transactional
     public void removeFollower(Authentication connectedUser, UUID toRemove) {
-        User me = (User) connectedUser.getPrincipal();
+        User principalUser = (User) connectedUser.getPrincipal();
 
-        if(me == null){
+        if(principalUser == null){
             throw new UnauthorizedException("Login Please");
         }
+
+        User me = userRepository.findById (principalUser.getId ()).orElseThrow (
+                () -> new NoSuchElementException ("User not found")
+        );
 
         User toRemoveUser = userRepository.findById(toRemove).orElseThrow(()-> new NoSuchElementException("User Not Found"));
 
@@ -114,11 +151,15 @@ public class UserServices {
 
     @Transactional
     public void unfollowUser(Authentication connectedUser, UUID toRemove) {
-        User me = (User) connectedUser.getPrincipal();
+        User principalUser = (User) connectedUser.getPrincipal();
 
-        if(me == null){
+        if(principalUser == null){
             throw new UnauthorizedException("Login Please");
         }
+
+        User me = userRepository.findById (principalUser.getId ()).orElseThrow (
+                () -> new NoSuchElementException ("User not found")
+        );
 
         User toRemoveUser = userRepository.findById(toRemove).orElseThrow(()-> new NoSuchElementException("User Not Found"));
 

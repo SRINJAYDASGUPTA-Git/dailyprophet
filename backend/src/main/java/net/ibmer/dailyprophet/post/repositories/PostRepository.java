@@ -22,4 +22,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
     Page<Post> findAllByOwnerAndIsArchivedAndIsDeleted(User owner, Boolean isArchived, Boolean isDeleted, Pageable pageable);
 
     Optional<Post> findByIdAndIsDeleted(UUID id, Boolean isDeleted);
+
+    Page<Post> findAllByOwnerAndIsArchivedAndIsDeletedOrderByTimestampDesc(User owner, Boolean isArchived, Boolean isDeleted,
+                                                                           Pageable pageable);
 }
