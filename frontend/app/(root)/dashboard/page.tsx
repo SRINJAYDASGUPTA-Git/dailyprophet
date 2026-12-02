@@ -95,7 +95,7 @@ export default function DashboardPage() {
 
         const results = await Promise.allSettled(
             missingIds.map(async (ownerId) => {
-                const res = await axiosInstance.get(`/users/${ownerId}`);
+                const res = await axiosInstance.get(`/users/${ownerId}/lean`);
                 // Supports both raw UserLeanResponse and { data: UserLeanResponse } wrappers
                 const author: UserLeanResponse = res.data?.data ?? res.data;
                 return [ownerId, author] as const;
