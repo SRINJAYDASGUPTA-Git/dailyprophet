@@ -14,6 +14,7 @@ export async function POST(
             `${BACKEND_URL}/api/v1/users/follow/${userId}`,
             {
                 method: "POST",
+                headers: _request.headers,
                 cache: "no-store",
             }
         );

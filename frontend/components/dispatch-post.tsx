@@ -15,6 +15,7 @@ import {
     Send,
     Sparkles,
     Trash2,
+    UserPlus,
 } from "lucide-react";
 
 import axiosInstance from "@/utils/axiosInstance";
@@ -27,6 +28,7 @@ interface DispatchPostProps {
     author?: UserLeanResponse;
     initialLiked?: boolean;
     initialSaved?: boolean;
+    initialFollowing?: boolean;
     /** Optional expandable comments section rendered directly inside the card */
     commentsOpen?: boolean;
     commentsSlot?: React.ReactNode;
@@ -34,12 +36,14 @@ interface DispatchPostProps {
     onLike?: (postId: string, nextLiked: boolean) => Promise<void> | void;
     onSave?: (postId: string, nextSaved: boolean) => Promise<void> | void;
     onDelete?: (postId: string) => Promise<void> | void;
+    onFollow?: (authorId: string) => Promise<void> | void;
     onEditClick?: (post: PostResponse) => void;
     onCommentClick?: (postId: string) => void;
     onShare?: (postId: string) => Promise<void> | void;
 }
 
 type IdCollection = string[] | Set<string>;
+type UserRefCollection = Array<string | { id?: string }> | Set<string>;
 
 function getCollectionSize(collection?: IdCollection): number {
     if (!collection) return 0;
@@ -51,6 +55,17 @@ function hasUserId(collection?: IdCollection, userId?: string): boolean {
     return Array.isArray(collection)
         ? collection.includes(userId)
         : collection.has(userId);
+}
+
+function isFollowingAuthor(
+    following?: UserRefCollection,
+    authorId?: string
+): boolean {
+    if (!following || !authorId) return false;
+    if (following instanceof Set) return following.has(authorId);
+    return following.some((entry) =>
+        typeof entry === "string" ? entry === authorId : entry?.id === authorId
+    );
 }
 
 function formatStaticDate(timestamp?: string): string {
@@ -96,11 +111,13 @@ export function DispatchPost({
                                  author,
                                  initialLiked,
                                  initialSaved,
+                                 initialFollowing,
                                  commentsOpen = false,
                                  commentsSlot,
                                  onLike,
                                  onSave,
                                  onDelete,
+                                 onFollow,
                                  onEditClick,
                                  onCommentClick,
                                  onShare,
@@ -131,6 +148,8 @@ export function DispatchPost({
     const [isLiking, setIsLiking] = useState(false);
     const [isSaving, setIsSaving] = useState(false);
     const [isDeleting, setIsDeleting] = useState(false);
+    const [isFollowingBusy, setIsFollowingBusy] = useState(false);
+    const [followedLocally, setFollowedLocally] = useState(false);
     const [deletedLocally, setDeletedLocally] = useState(false);
 
     const [expandedCaption, setExpandedCaption] = useState(false);
@@ -195,18 +214,50 @@ export function DispatchPost({
         );
     }
 
+    const authorId = author?.id ?? post.ownerId;
     const isOwner = Boolean(
-        currentUser.id && post.ownerId && currentUser.id === post.ownerId
+        currentUser.id && authorId && currentUser.id === authorId
     );
+    const followingAuthor =
+        Boolean(initialFollowing) ||
+        followedLocally ||
+        isFollowingAuthor(currentUser.following, authorId);
+    const showFollowButton = !isOwner && Boolean(authorId) && !followingAuthor;
+
     const media = post.mediaUrls?.filter(Boolean) ?? [];
     const hasMedia = media.length > 0;
     const caption = post.caption?.trim() ?? "";
     const isLongCaption = caption.length > 260;
-    const profileHref = author?.id
-        ? `/profile/${author.id}`
-        : post.ownerId
-            ? `/profile/${post.ownerId}`
-            : "#";
+    const profileHref = authorId ? `/profile/${authorId}` : "#";
+
+    const handleFollow = async () => {
+        if (!authorId || isFollowingBusy || followingAuthor) return;
+
+        setIsFollowingBusy(true);
+        setFollowedLocally(true);
+
+        try {
+            if (onFollow) {
+                await onFollow(authorId);
+            } else {
+                await axiosInstance.post(`/users/follow/${authorId}`);
+            }
+            toast.add({
+                title: `Following ${author?.name ?? "correspondent"}`,
+                description: "Their columns will appear in your editions.",
+                type: "success",
+            });
+        } catch {
+            setFollowedLocally(false);
+            toast.add({
+                title: "Could not follow correspondent",
+                description: "Please try again in a moment.",
+                type: "error",
+            });
+        } finally {
+            setIsFollowingBusy(false);
+        }
+    };
 
     const handleLike = async () => {
         if (!post.id || isLiking) return;
@@ -383,13 +434,26 @@ export function DispatchPost({
                     </div>
                 </Link>
 
-                {/* Right Status & Owner Actions */}
+                {/* Right Status, Follow & Owner Actions */}
                 <div className="flex shrink-0 items-center gap-2">
                     {post.isArchived && (
                         <span className="inline-flex items-center gap-1 rounded-sm border border-gold/40 bg-background/60 px-2 py-0.5 font-mono text-[10px] font-medium tracking-widest text-gold uppercase">
                             <Archive className="size-3" />
                             Archived
                         </span>
+                    )}
+
+                    {showFollowButton && (
+                        <button
+                            type="button"
+                            onClick={handleFollow}
+                            disabled={isFollowingBusy}
+                            aria-label={`Follow ${author?.name ?? "correspondent"}`}
+                            className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-gold/45 bg-gold/10 px-2.5 font-mono text-[10px] font-semibold tracking-widest text-gold uppercase transition-colors hover:border-gold hover:bg-gold/20 disabled:opacity-50"
+                        >
+                            <UserPlus className="size-3" />
+                            <span>Follow</span>
+                        </button>
                     )}
 
                     {isOwner && (

@@ -60,6 +60,7 @@ export default function DashboardPage() {
     const [openCommentsPostId, setOpenCommentsPostId] = useState<string | null>(
         null
     );
+    const [followedIds, setFollowedIds] = useState<Set<string>>(() => new Set());
 
     // Seed cache with logged-in user so we skip redundant fetches for own posts
     useEffect(() => {
@@ -171,6 +172,11 @@ export default function DashboardPage() {
         void fetchPosts(0, "initial");
     }, [fetchPosts]);
 
+    const handleFollowAuthor = async (authorId: string) => {
+        await axiosInstance.post(`/users/follow/${authorId}`);
+        setFollowedIds((prev) => new Set(prev).add(authorId));
+    };
+
     return (
         <div className="mx-auto w-full max-w-xl space-y-6">
             {/* Broadsheet Feed Masthead */}
@@ -272,6 +278,8 @@ export default function DashboardPage() {
                             key={post.id}
                             post={post}
                             author={post.ownerId ? authorsById[post.ownerId] : undefined}
+                            initialFollowing={post.ownerId ? followedIds.has(post.ownerId) : false}
+                            onFollow={handleFollowAuthor}
                             commentsOpen={openCommentsPostId === post.id}
                             onCommentClick={(id) =>
                                 setOpenCommentsPostId((prev) => (prev === id ? null : id))
