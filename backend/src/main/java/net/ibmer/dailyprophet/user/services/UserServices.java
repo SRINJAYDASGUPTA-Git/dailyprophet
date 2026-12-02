@@ -309,4 +309,13 @@ public class UserServices {
         );
         return userMapper.toUserFullResponse (user);
     }
+
+    public UserLeanResponse getLeanUser(UUID userId) {
+        User user = userRepository.findById(userId).orElseThrow(
+                ()->new NoSuchElementException ("User not found")
+        );
+
+        return userMapper.toUserLeanResponse(user);
+
+    }
 }

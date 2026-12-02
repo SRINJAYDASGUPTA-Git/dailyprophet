@@ -1,9 +1,6 @@
 package net.ibmer.dailyprophet.user.controllers;
 
-import net.ibmer.dailyprophet.user.dto.UserFullResponse;
-import net.ibmer.dailyprophet.user.dto.UserUpdateRequest;
-import net.ibmer.dailyprophet.user.dto.VerifyWWAccessRequest;
-import net.ibmer.dailyprophet.user.dto.WizardingWorldProfile;
+import net.ibmer.dailyprophet.user.dto.*;
 import net.ibmer.dailyprophet.user.services.UserServices;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -54,6 +51,13 @@ public class UserController {
             @PathVariable(value = "userId") UUID userId
     ){
         return ResponseEntity.ok (userService.findById(userId));
+    }
+
+    @GetMapping("/{userId}/lean")
+    public ResponseEntity<UserLeanResponse> getLeanUserById(
+            @PathVariable(value = "userId") UUID userId
+    ){
+        return ResponseEntity.ok (userService.getLeanUser(userId));
     }
 
     @PostMapping("/follow/{userId}")

@@ -49,6 +49,7 @@ public class UserMapper {
         return UserLeanResponse.builder()
                 .id(user.getId())
                 .name(user.getName())
+                .username(user.getUsername())
                 .imageUrl(user.getImageUrl())
                 .build();
     }

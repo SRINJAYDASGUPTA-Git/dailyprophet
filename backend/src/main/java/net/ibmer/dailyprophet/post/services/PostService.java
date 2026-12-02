@@ -140,6 +140,27 @@ public class PostService {
         return postMapper.toPostResponse(post);
     }
 
+    public PostResponse draftPost(Authentication connectedUser, PostRequest postRequest){
+        User user = (User) connectedUser.getPrincipal();
+
+        if (user == null){
+            throw new UnauthorizedException("No Authenticated User");
+        }
+
+        Post post = Post.builder()
+                .mediaUrls(postRequest.mediaUrls())
+                .caption(postRequest.caption() != null ? postRequest.caption() : "")
+                .timestamp(LocalDateTime.now())
+                .isArchived(false)
+                .isDeleted(false)
+                .owner(user)
+                .build();
+
+        post = postRepository.save(post);
+
+        return postMapper.toPostResponse(post);
+    }
+
     public PostResponse editPost(Authentication authentication, PostRequest postRequest) {
         User user = (User) authentication.getPrincipal();
         if (user == null) {
