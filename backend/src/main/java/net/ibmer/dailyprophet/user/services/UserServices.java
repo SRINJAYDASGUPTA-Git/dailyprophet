@@ -87,10 +87,14 @@ public class UserServices {
     }
 
     public UserFullResponse updateCurrentUser(Authentication connectedUser, UserUpdateRequest request) {
-        User user = (User) connectedUser.getPrincipal();
-        if(user == null){
+        User principalUser = (User) connectedUser.getPrincipal();
+        if(principalUser == null){
             throw new UnauthorizedException("Login Please");
         }
+
+        User user = userRepository.findById (principalUser.getId ()).orElseThrow (
+                () -> new NoSuchElementException ("User not found")
+        );
 
         if (request.bio() != null) {
             String cleanedBio = request.bio()
