@@ -58,7 +58,8 @@ export async function POST(req: NextRequest) {
         return NextResponse.json({ message: "Unauthorized" }, { status: 401 });
     }
 
-    let body: { contentType?: string; fileSize?: number };
+    let body: { contentType?: string; fileSize?: number; folder?: string };
+
     try {
         body = await req.json();
     } catch {
@@ -86,6 +87,14 @@ export async function POST(req: NextRequest) {
                     : "Images must be 10 MB or smaller.",
             },
             { status: 413 }
+        );
+    }
+
+    const folder = body.folder === "avatars" ? "avatars" : "posts";
+    if (folder === "avatars" && !contentType.startsWith("image/")) {
+        return NextResponse.json(
+            { message: "Profile photos must be JPEG, PNG, WebP, or GIF." },
+            { status: 400 }
         );
     }
 

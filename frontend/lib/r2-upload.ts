@@ -14,11 +14,13 @@ interface PresignResponse {
 
 export async function uploadMediaToR2(
     file: File,
-    onProgress?: (percent: number) => void
+    onProgress?: (percent: number) => void,
+    folder: "posts" | "avatars" = "posts"
 ): Promise<string> {
     const { data } = await axiosInstance.post<PresignResponse>("/r2/presign", {
         contentType: file.type,
         fileSize: file.size,
+        folder
     });
 
     await new Promise<void>((resolve, reject) => {

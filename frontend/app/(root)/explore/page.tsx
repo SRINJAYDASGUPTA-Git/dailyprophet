@@ -260,7 +260,7 @@ export default function ExplorePage() {
                     .map((p) => p.ownerId)
                     .filter(
                         (id): id is string =>
-                            Boolean(id) && !fetchedAuthorIdsRef.current.has(id)
+                            Boolean(id) && !fetchedAuthorIdsRef.current.has(id!)
                     )
             )
         );
@@ -328,7 +328,7 @@ export default function ExplorePage() {
 
                 nextPageRef.current = targetPage + 1;
 
-                let more = false;
+                let more;
                 if (typeof payload?.last === "boolean") {
                     more = !payload.last;
                 } else if (typeof payload?.totalPages === "number") {

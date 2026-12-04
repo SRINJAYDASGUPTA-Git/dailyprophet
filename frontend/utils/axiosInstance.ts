@@ -42,8 +42,8 @@ axiosInstance.interceptors.request.use(async (config) => {
             );
             const data = res.data;
 
-            localStorage.setItem("access_token", data.data.access_token);
-            localStorage.setItem("refresh_token", data.data.refresh_token);
+            localStorage.setItem("access_token", data.access_token);
+            localStorage.setItem("refresh_token", data.refresh_token);
             accessToken = data.data.access_token;
         } catch (err) {
             console.error("Token refresh failed:", err);
