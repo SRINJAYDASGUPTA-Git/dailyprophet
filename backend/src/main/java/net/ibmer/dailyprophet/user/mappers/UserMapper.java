@@ -42,6 +42,8 @@ public class UserMapper {
                 .followers(!user.getFollowers().isEmpty() ? user.getFollowers().stream().map(this::toUserLeanResponse).collect(Collectors.toSet()) : Set.of())
                 .following(!user.getFollowing().isEmpty() ? user.getFollowing().stream().map(this::toUserLeanResponse).collect(Collectors.toSet()) : Set.of())
 
+                .bio(user.getBio())
+
                 .build();
     }
 

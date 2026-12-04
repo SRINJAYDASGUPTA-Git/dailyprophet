@@ -33,4 +33,6 @@ public class UserFullResponse {
     private WandResponse wand;
     private PatronusResponse patronus;
     private HouseResponse house;
+
+    private String bio;
 }

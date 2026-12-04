@@ -92,6 +92,15 @@ public class UserServices {
             throw new UnauthorizedException("Login Please");
         }
 
+        if (request.bio() != null) {
+            String cleanedBio = request.bio()
+                    .replace("\r\n", "\n")
+                    .replace("\r", "\n")
+                    .replaceAll("\n{3,}", "\n\n") // max 1 blank line between paragraphs
+                    .trim();
+            user.setBio(cleanedBio);
+        }
+
         if (request.name() != null) {
             user.setName(request.name());
         }

@@ -33,6 +33,9 @@ public class User implements UserDetails, Principal {
     @Column(unique = true)
     private String username;
 
+    @Column(columnDefinition = "TEXT")
+    private String bio;
+
     private String password;
     private String imageUrl;
     private Boolean accountLocked;
