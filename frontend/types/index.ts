@@ -98,6 +98,7 @@ export interface UserFullResponse {
     wand?: WandResponse;
     patronus?: PatronusResponse;
     house?: HouseResponse;
+    bio?: string;
 }
 
 export interface CommentRequest {

@@ -1142,11 +1142,11 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                             </div>
 
                             {/* Bio */}
-                            {/* {profile.bio && (
+                            {profile.bio && (
                               <p className="mt-5 border-l-2 border-gold/70 pl-3.5 font-serif text-[15px] leading-relaxed text-card-foreground/90">
                                 {profile.bio}
                               </p>
-                            )} */}
+                            )}
 
                             {/* Wizarding World Registry Plates (with Artwork) */}
                             {hasWizardingIdentity ? (
