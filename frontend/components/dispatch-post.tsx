@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, {useEffect, useRef, useState} from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {useRouter} from "next/navigation";
 import {
     Archive,
     Bookmark,
@@ -22,32 +22,33 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "@/utils/axiosInstance";
-import { toast } from "@/components/ui/toast";
-import { useUser } from "@/providers/UserContext";
-import { LikedByModal } from "@/components/liked-by-modal";
-import type { PostResponse, UserLeanResponse } from "@/types";
+import {toast} from "@/components/ui/toast";
+import {useUser} from "@/providers/UserContext";
+import {LikedByModal} from "@/components/liked-by-modal";
+import type {PostResponse, UserLeanResponse} from "@/types";
 
 interface DispatchPostProps {
-    post: PostResponse;
-    author?: UserLeanResponse;
+    post: PostResponse,
+    author?: UserLeanResponse,
     /** "feed" = full broadsheet card (default), "grid" = compact square tile for /explore */
-    variant?: "feed" | "grid";
-    initialLiked?: boolean;
-    initialSaved?: boolean;
-    initialFollowing?: boolean;
+    variant?: "feed" | "grid",
+    initialLiked?: boolean,
+    initialSaved?: boolean,
+    initialFollowing?: boolean,
     /** Optional expandable comments section rendered directly inside the card */
-    commentsOpen?: boolean;
-    commentsSlot?: React.ReactNode;
+    commentsOpen?: boolean,
+    commentsSlot?: React.ReactNode,
     /** Triggered when clicking a grid tile in variant="grid" */
-    onTileClick?: (post: PostResponse) => void;
+    onTileClick?: (post: PostResponse) => void,
     /** Override built-in API calls if you manage state at the feed level */
-    onLike?: (postId: string, nextLiked: boolean) => Promise<void> | void;
-    onSave?: (postId: string, nextSaved: boolean) => Promise<void> | void;
-    onDelete?: (postId: string) => Promise<void> | void;
-    onFollow?: (authorId: string) => Promise<void> | void;
-    onEditClick?: (post: PostResponse) => void;
-    onCommentClick?: (postId: string) => void;
-    onShare?: (postId: string) => Promise<void> | void;
+    onLike?: (postId: string, nextLiked: boolean) => Promise<void> | void,
+    onSave?: (postId: string, nextSaved: boolean) => Promise<void> | void,
+    onDelete?: (postId: string) => Promise<void> | void,
+    onFollow?: (authorId: string) => Promise<void> | void,
+    onEditClick?: (post: PostResponse) => void,
+    onCommentClick?: (postId: string) => void,
+    onShare?: (postId: string) => Promise<void> | void,
+    className?: string | undefined
 }
 
 type IdCollection = string[] | Set<string>;
@@ -157,15 +158,16 @@ function MediaPlate({
                     className={className}
                 />
                 <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-black/25">
-                    <span className="flex size-10 items-center justify-center rounded-full border border-gold/60 bg-card/85 text-gold backdrop-blur">
-                        <Play className="size-4 fill-current pl-0.5" />
+                    <span
+                        className="flex size-10 items-center justify-center rounded-full border border-gold/60 bg-card/85 text-gold backdrop-blur">
+                        <Play className="size-4 fill-current pl-0.5"/>
                     </span>
                 </span>
             </div>
         );
     }
 
-    return <img src={url} alt={alt} loading="lazy" className={className} />;
+    return <img src={url} alt={alt} loading="lazy" className={className}/>;
 }
 
 export function DispatchPost({
@@ -185,8 +187,9 @@ export function DispatchPost({
                                  onEditClick,
                                  onCommentClick,
                                  onShare,
+                                 className
                              }: DispatchPostProps) {
-    const { user: currentUser, loading: currentUserLoading } = useUser();
+    const {user: currentUser, loading: currentUserLoading} = useUser();
     const router = useRouter();
 
     const [liked, setLiked] = useState(
@@ -279,7 +282,8 @@ export function DispatchPost({
     if (post.isDeleted || deletedLocally) {
         if (variant === "grid") return null;
         return (
-            <article className="mx-auto w-full max-w-xl rounded-sm border border-border bg-card/60 px-5 py-4 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
+            <article
+                className="mx-auto w-full max-w-xl rounded-sm border border-border bg-card/60 px-5 py-4 font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
                 [ This dispatch has been redacted from the archives ]
             </article>
         );
@@ -345,7 +349,7 @@ export function DispatchPost({
                     /* Fallback for text-only dispatches in the grid */
                     <div className="flex size-full flex-col justify-between bg-card p-3.5 sm:p-4">
                         <div className="border-t-2 border-foreground/70 pt-0.5">
-                            <div className="border-t border-gold/50" />
+                            <div className="border-t border-gold/50"/>
                         </div>
                         <p className="line-clamp-4 border-l-2 border-gold/75 pl-2.5 font-serif text-xs leading-relaxed text-card-foreground/90 sm:text-sm">
                             {caption || "Untitled dispatch"}
@@ -364,7 +368,7 @@ export function DispatchPost({
                                 title="Moving plate"
                                 className="inline-flex size-6 items-center justify-center rounded-xs border border-white/15 bg-zinc-950/75 text-white shadow-sm backdrop-blur-xs"
                             >
-                                <Film className="size-3.5" />
+                                <Film className="size-3.5"/>
                             </span>
                         )}
                         {hasMultipleMedia && (
@@ -372,14 +376,15 @@ export function DispatchPost({
                                 title={`${media.length} plates`}
                                 className="inline-flex size-6 items-center justify-center rounded-xs border border-gold/40 bg-zinc-950/75 text-gold shadow-sm backdrop-blur-xs"
                             >
-                                <Layers className="size-3.5" />
+                                <Layers className="size-3.5"/>
                             </span>
                         )}
                     </div>
                 )}
 
                 {/* Hover Stats Overlay */}
-                <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/60 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
+                <div
+                    className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center bg-zinc-950/60 opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
                     <div className="flex items-center gap-4 font-mono text-xs font-semibold text-white tabular-nums">
                         <span className="inline-flex items-center gap-1.5">
                             <Sparkles
@@ -388,13 +393,14 @@ export function DispatchPost({
                             {likesCount}
                         </span>
                         <span className="inline-flex items-center gap-1.5">
-                            <MessageSquare className="size-4" />
+                            <MessageSquare className="size-4"/>
                             {post.commentsCount ?? 0}
                         </span>
                     </div>
 
                     {author?.username && (
-                        <span className="absolute right-2.5 bottom-2 left-2.5 truncate font-mono text-[10px] tracking-wide text-zinc-200/90">
+                        <span
+                            className="absolute right-2.5 bottom-2 left-2.5 truncate font-mono text-[10px] tracking-wide text-zinc-200/90">
                             @{author.username}
                         </span>
                     )}
@@ -581,10 +587,11 @@ export function DispatchPost({
     };
 
     return (
-        <article className="mx-auto w-full max-w-xl overflow-hidden rounded-sm border border-border bg-card text-card-foreground shadow-sm transition-colors hover:border-gold/30">
+        <article
+            className="mx-auto w-full max-w-xl overflow-hidden rounded-sm border border-border bg-card text-card-foreground shadow-sm transition-colors hover:border-gold/30">
             {/* Double Broadsheet Top Rule */}
             <div className="border-t-[3px] border-foreground/80 pt-0.5">
-                <div className="border-t border-gold/60" />
+                <div className="border-t border-gold/60"/>
             </div>
 
             {/* Header / Byline */}
@@ -593,7 +600,8 @@ export function DispatchPost({
                     href={profileHref}
                     className="group/author flex min-w-0 items-center gap-3 focus:outline-none"
                 >
-                    <div className="relative size-10 shrink-0 overflow-hidden rounded-full border border-gold/70 bg-background p-0.5">
+                    <div
+                        className="relative size-10 shrink-0 overflow-hidden rounded-full border border-gold/70 bg-background p-0.5">
                         {author?.imageUrl ? (
                             <img
                                 src={author.imageUrl}
@@ -601,7 +609,8 @@ export function DispatchPost({
                                 className="size-full rounded-full object-cover"
                             />
                         ) : (
-                            <div className="flex size-full items-center justify-center rounded-full font-serif text-xs font-semibold text-gold">
+                            <div
+                                className="flex size-full items-center justify-center rounded-full font-serif text-xs font-semibold text-gold">
                                 {getInitials(author?.name)}
                             </div>
                         )}
@@ -611,7 +620,8 @@ export function DispatchPost({
                         <p className="truncate font-serif text-[15px] font-semibold tracking-tight text-card-foreground decoration-gold underline-offset-4 group-hover/author:underline">
                             {author?.name ?? "Anonymous Correspondent"}
                         </p>
-                        <div className="flex items-center gap-1.5 font-mono text-[11px] tracking-wide text-muted-foreground">
+                        <div
+                            className="flex items-center gap-1.5 font-mono text-[11px] tracking-wide text-muted-foreground">
                             <span className="truncate">
                                 @{author?.username ?? "correspondent"}
                             </span>
@@ -626,8 +636,9 @@ export function DispatchPost({
                 {/* Right Status, Follow & Owner Actions */}
                 <div className="flex shrink-0 items-center gap-2">
                     {post.isArchived && (
-                        <span className="inline-flex items-center gap-1 rounded-sm border border-gold/40 bg-background/60 px-2 py-0.5 font-mono text-[10px] font-medium tracking-widest text-gold uppercase">
-                            <Archive className="size-3" />
+                        <span
+                            className="inline-flex items-center gap-1 rounded-sm border border-gold/40 bg-background/60 px-2 py-0.5 font-mono text-[10px] font-medium tracking-widest text-gold uppercase">
+                            <Archive className="size-3"/>
                             Archived
                         </span>
                     )}
@@ -640,7 +651,7 @@ export function DispatchPost({
                             aria-label={`Follow ${author?.name ?? "correspondent"}`}
                             className="inline-flex h-7 items-center gap-1.5 rounded-sm border border-gold/45 bg-gold/10 px-2.5 font-mono text-[10px] font-semibold tracking-widest text-gold uppercase transition-colors hover:border-gold hover:bg-gold/20 disabled:opacity-50"
                         >
-                            <UserPlus className="size-3" />
+                            <UserPlus className="size-3"/>
                             <span>Follow</span>
                         </button>
                     )}
@@ -654,11 +665,12 @@ export function DispatchPost({
                                 aria-expanded={menuOpen}
                                 className="inline-flex size-8 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                             >
-                                <MoreHorizontal className="size-4" />
+                                <MoreHorizontal className="size-4"/>
                             </button>
 
                             {menuOpen && (
-                                <div className="absolute top-9 right-0 z-20 w-40 overflow-hidden rounded-sm border border-border bg-popover p-1 text-popover-foreground shadow-md">
+                                <div
+                                    className="absolute top-9 right-0 z-20 w-40 overflow-hidden rounded-sm border border-border bg-popover p-1 text-popover-foreground shadow-md">
                                     {onEditClick && (
                                         <button
                                             type="button"
@@ -668,7 +680,7 @@ export function DispatchPost({
                                             }}
                                             className="flex w-full items-center gap-2 rounded-xs px-2.5 py-1.5 text-left text-xs transition-colors hover:bg-accent"
                                         >
-                                            <Pencil className="size-3.5 text-muted-foreground" />
+                                            <Pencil className="size-3.5 text-muted-foreground"/>
                                             Edit dispatch
                                         </button>
                                     )}
@@ -678,7 +690,7 @@ export function DispatchPost({
                                         disabled={isDeleting}
                                         className="flex w-full items-center gap-2 rounded-xs px-2.5 py-1.5 text-left text-xs text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
                                     >
-                                        <Trash2 className="size-3.5" />
+                                        <Trash2 className="size-3.5"/>
                                         {isDeleting ? "Redacting..." : "Delete dispatch"}
                                     </button>
                                 </div>
@@ -736,7 +748,7 @@ export function DispatchPost({
                                             aria-label="Previous plate"
                                             className="absolute top-1/2 left-2 -translate-y-1/2 rounded-full border border-border bg-card/85 p-1.5 text-foreground backdrop-blur transition-colors hover:border-gold hover:text-gold"
                                         >
-                                            <ChevronLeft className="size-4" />
+                                            <ChevronLeft className="size-4"/>
                                         </button>
                                         <button
                                             type="button"
@@ -744,7 +756,7 @@ export function DispatchPost({
                                             aria-label="Next plate"
                                             className="absolute top-1/2 right-2 -translate-y-1/2 rounded-full border border-border bg-card/85 p-1.5 text-foreground backdrop-blur transition-colors hover:border-gold hover:text-gold"
                                         >
-                                            <ChevronRight className="size-4" />
+                                            <ChevronRight className="size-4"/>
                                         </button>
                                     </>
                                 )}
@@ -834,7 +846,8 @@ export function DispatchPost({
                                             className="size-full object-cover"
                                         />
                                         {media.length > 3 && (
-                                            <div className="absolute inset-0 flex items-center justify-center bg-background/75 font-mono text-xs font-semibold tracking-widest text-gold backdrop-blur-[1px]">
+                                            <div
+                                                className="absolute inset-0 flex items-center justify-center bg-background/75 font-mono text-xs font-semibold tracking-widest text-gold backdrop-blur-[1px]">
                                                 +{media.length - 3} PLATES
                                             </div>
                                         )}
@@ -843,7 +856,8 @@ export function DispatchPost({
                             </div>
                         )}
 
-                        <div className="mt-1.5 flex items-center justify-between px-1 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+                        <div
+                            className="mt-1.5 flex items-center justify-between px-1 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
                             <span>
                                 Fig.{" "}
                                 {media.length === 1
@@ -869,7 +883,7 @@ export function DispatchPost({
                             title="Endorse"
                             className="inline-flex items-center gap-1.5 rounded-sm px-2.5 py-1.5 font-mono text-xs tabular-nums text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
                         >
-                            <Sparkles className="size-3.5" />
+                            <Sparkles className="size-3.5"/>
                             <span>0</span>
                         </button>
                     ) : (
@@ -892,7 +906,7 @@ export function DispatchPost({
                                         : "hover:bg-accent hover:text-foreground"
                                 }`}
                             >
-                                <Sparkles className={`size-3.5 ${liked ? "text-gold" : ""}`} />
+                                <Sparkles className={`size-3.5 ${liked ? "text-gold" : ""}`}/>
                             </button>
 
                             <span
@@ -930,7 +944,7 @@ export function DispatchPost({
                                 : "text-muted-foreground hover:bg-accent hover:text-foreground"
                         }`}
                     >
-                        <MessageSquare className="size-3.5" />
+                        <MessageSquare className="size-3.5"/>
                         <span>{post.commentsCount ?? 0}</span>
                     </button>
 
@@ -943,12 +957,12 @@ export function DispatchPost({
                     >
                         {justShared ? (
                             <>
-                                <Check className="size-3.5 text-gold" />
+                                <Check className="size-3.5 text-gold"/>
                                 <span className="text-[11px] text-gold">Dispatched</span>
                             </>
                         ) : (
                             <>
-                                <Send className="size-3.5" />
+                                <Send className="size-3.5"/>
                                 <span>{sharesCount}</span>
                             </>
                         )}
@@ -968,7 +982,7 @@ export function DispatchPost({
                             : "text-muted-foreground hover:bg-accent hover:text-foreground"
                     }`}
                 >
-                    <Bookmark className={`size-3.5 ${saved ? "fill-current" : ""}`} />
+                    <Bookmark className={`size-3.5 ${saved ? "fill-current" : ""}`}/>
                     <span>{savesCount}</span>
                 </button>
             </footer>
