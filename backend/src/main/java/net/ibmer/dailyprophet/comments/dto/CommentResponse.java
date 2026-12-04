@@ -7,6 +7,7 @@ import lombok.NoArgsConstructor;
 import net.ibmer.dailyprophet.user.dto.UserLeanResponse;
 
 import java.time.LocalDateTime;
+import java.util.Set;
 import java.util.UUID;
 
 @Builder
@@ -21,7 +22,7 @@ public class CommentResponse {
     private String body;
     private UserLeanResponse author;
 
-    private Integer likes;
+    private Set<UUID> likedBy;
     private Integer replyCount;
 
     private Boolean edited;

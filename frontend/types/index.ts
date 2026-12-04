@@ -111,7 +111,7 @@ export interface CommentResponse {
     postId?: string;
     body?: string;
     author?: UserLeanResponse;
-    likes?: number;
+    likedBy?: number;
     replyCount?: number;
     edited?: boolean;
     timestamp?: string;

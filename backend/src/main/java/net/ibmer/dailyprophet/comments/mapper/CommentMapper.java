@@ -4,7 +4,11 @@ import lombok.RequiredArgsConstructor;
 import net.ibmer.dailyprophet.comments.dto.CommentResponse;
 import net.ibmer.dailyprophet.comments.models.Comment;
 import net.ibmer.dailyprophet.user.mappers.UserMapper;
+import net.ibmer.dailyprophet.user.models.User;
 import org.springframework.stereotype.Service;
+
+import java.util.Set;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -19,7 +23,7 @@ public class CommentMapper {
                 .body (comment.getBody ())
                 .edited (comment.getEdited ())
                 .timestamp (comment.getTimestamp ())
-                .likes(comment.getLikes())
+                .likedBy(comment.getLikedBy()!= null ? comment.getLikedBy().stream().map(User::getId).collect(Collectors.toSet()) : Set.of())
                 .replyCount (comment.getReplyCount ())
                 .build();
     }
