@@ -34,8 +34,8 @@ public class MongoConnectionChecker implements CommandLineRunner {
             log.info("✅ Total messages currently in the collection: {}", count);
 
             // 4. (Optional) Clean up so you don't pollute your dev database
-            // dmRepository.delete(savedMessage);
-            // logger.info("✅ Test message cleaned up.");
+             dmRepository.delete(savedMessage);
+             log.info("✅ Test message cleaned up.");
 
         } catch (Exception e) {
             log.error("❌ Failed to perform MongoDB CRUD operations!", e);
