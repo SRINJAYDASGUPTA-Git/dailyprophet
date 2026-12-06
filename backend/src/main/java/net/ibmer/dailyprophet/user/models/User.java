@@ -6,6 +6,7 @@ import net.ibmer.dailyprophet.comments.models.Comment;
 import net.ibmer.dailyprophet.house.models.House;
 import net.ibmer.dailyprophet.patronus.models.Patronus;
 import net.ibmer.dailyprophet.post.models.Post;
+import net.ibmer.dailyprophet.post.models.SavedPost;
 import net.ibmer.dailyprophet.wand.models.Wand;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -82,8 +83,9 @@ public class User implements UserDetails, Principal {
     @ManyToMany(mappedBy = "sharedBy")
     private List<Post> sharedPosts;
 
-    @ManyToMany(mappedBy = "savedBy")
-    private List<Post> savedPosts;
+    @OneToMany(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private Set<SavedPost> savedPosts = new HashSet<>();
 
     @ManyToMany(fetch = FetchType.EAGER)
     private List<Role> roles;

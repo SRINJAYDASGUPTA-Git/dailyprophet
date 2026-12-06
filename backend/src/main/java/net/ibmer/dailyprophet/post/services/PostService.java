@@ -8,7 +8,9 @@ import net.ibmer.dailyprophet.post.dto.PostRequest;
 import net.ibmer.dailyprophet.post.dto.PostResponse;
 import net.ibmer.dailyprophet.post.mapper.PostMapper;
 import net.ibmer.dailyprophet.post.models.Post;
+import net.ibmer.dailyprophet.post.models.SavedPost;
 import net.ibmer.dailyprophet.post.repositories.PostRepository;
+import net.ibmer.dailyprophet.post.repositories.SavedPostRepository;
 import net.ibmer.dailyprophet.shared.PageResponse;
 import net.ibmer.dailyprophet.user.models.User;
 import net.ibmer.dailyprophet.user.repositories.UserRepository;
@@ -47,6 +49,7 @@ public class PostService {
     private final PostRepository postRepository;
     private final PostMapper postMapper;
     private final UserRepository userRepository;
+    private final SavedPostRepository savedPostRepository;
 
     private PageResponse<PostResponse> getPostResponsePageResponse(int page, int size, User user, Boolean isArchived) {
         if (size <1 || size > 20)
@@ -256,10 +259,16 @@ public class PostService {
         Post post = postRepository.findByIsArchivedAndIsDeletedAndId(false, false, postId)
                 .orElseThrow(() -> new NoSuchElementException("Post not found"));
 
-        if (!post.getSavedBy().contains(user)) {
-            post.getSavedBy().add(user);
-            postRepository.save(post);
+        if (savedPostRepository.existsByUserIdAndPostId(user.getId(), post.getId())) {
+            return; // Already saved
         }
+
+        SavedPost savedPost = SavedPost.builder()
+                .user(user)
+                .post(post)
+                .build(); // savedAt is populated automatically by @CreationTimestamp
+
+        savedPostRepository.save(savedPost);
     }
 
     @Transactional
@@ -272,10 +281,7 @@ public class PostService {
         Post post = postRepository.findByIsArchivedAndIsDeletedAndId(false, false, postId)
                 .orElseThrow(() -> new NoSuchElementException("Post not found"));
 
-        boolean removed = post.getSavedBy ()
-                .removeIf(savedUser ->
-                        savedUser.getId().equals(user.getId())
-                );
+        boolean removed = savedPostRepository.deleteByUserIdAndPostId(user.getId(), postId);
 
         if (removed) {
             log.info("Post unsaved successfully: {}", postId);
@@ -287,7 +293,6 @@ public class PostService {
     @Transactional
     public PageResponse<PostResponse> getAllSavedPosts(Authentication connectedUser, int page, int size){
         User principalUser = (User) connectedUser.getPrincipal();
-
         if (principalUser == null){
             throw new UnauthorizedException("No Authenticated User");
         }
@@ -302,18 +307,31 @@ public class PostService {
         Pageable pageable = PageRequest.of(page, size);
 
 //        Page<Post> posts= postRepository.findAllByOwnerAndIsArchivedAndIsDeleted(user, isArchived, false, pageable);
-        Page<Post> posts= postRepository.findAllSavedPostsForUser(user.getId(), pageable);
+//        Page<Post> posts= postRepository.findAllSavedPostsForUser(user.getId(), pageable);
 
-        List<PostResponse> postResponses = posts.stream().map(postMapper::toPostResponse).toList();
+        Page<SavedPost> savedPosts= savedPostRepository.findByUserIdOrderBySavedAtDesc(user.getId(), pageable);
+
+        List<PostResponse> postResponses = savedPosts.getContent()
+                .stream()
+                .map(savedPost -> postMapper.toPostResponse(savedPost.getPost()))
+                .toList();
+
+        postResponses = postResponses.forEach(
+                postResponse -> {
+                    postResponse.setSavedAt(
+
+                    );
+                }
+        );
 
         return PageResponse.<PostResponse>builder()
                 .content(postResponses)
                 .size(size)
                 .page(page)
-                .first(posts.isFirst())
-                .last(posts.isLast())
-                .totalElements(posts.getTotalElements())
-                .totalPages(posts.getTotalPages())
+                .first(savedPosts.isFirst())
+                .last(savedPosts.isLast())
+                .totalElements(savedPosts.getTotalElements())
+                .totalPages(savedPosts.getTotalPages())
                 .build();
     }
 }

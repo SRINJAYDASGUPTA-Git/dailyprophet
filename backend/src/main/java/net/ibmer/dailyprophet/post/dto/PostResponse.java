@@ -27,5 +27,7 @@ public class PostResponse {
     private Set<UUID> sharedBy;
     private Set<UUID> savedBy;
 
+    private LocalDateTime savedAt;
+
     private List<String> mediaUrls;
 }

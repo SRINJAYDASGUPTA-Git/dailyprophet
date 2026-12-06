@@ -32,8 +32,7 @@ public interface PostRepository extends JpaRepository<Post, UUID> {
             value = """
         SELECT DISTINCT p
         FROM Post p
-        JOIN p.savedBy u
-        WHERE u.id = :userId
+        JOIN SavedPost sp ON sp.post.id = p.id AND sp.user.id = :userId
           AND (p.isDeleted = false OR p.isDeleted IS NULL)
           AND (p.isArchived = false OR p.isArchived IS NULL)
         ORDER BY p.timestamp DESC

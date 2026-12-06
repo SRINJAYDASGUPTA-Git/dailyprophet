@@ -42,8 +42,12 @@ public class Post {
     @ManyToMany
     private Set<User> sharedBy= new HashSet<>();
 
-    @ManyToMany
-    private Set<User> savedBy= new HashSet<>();
+//    @ManyToMany
+//    private Set<User> savedBy= new HashSet<>();
+
+    @OneToMany(mappedBy = "post", cascade = CascadeType.ALL, orphanRemoval = true)
+    @Builder.Default
+    private Set<SavedPost> savedBy = new HashSet<>();
 
     @ManyToMany
     private Set<User> likedBy= new HashSet<>();
