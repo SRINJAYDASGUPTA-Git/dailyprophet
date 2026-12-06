@@ -196,7 +196,7 @@ public class CommentService {
         Comment comment = commentRepository.findById (commentId).orElseThrow (
                 () -> new NoSuchElementException ("Comment with id %s not found".formatted (commentId))
         );
-        if (!user.equals (comment.getAuthor ())){
+        if (!user.getId().equals (comment.getAuthor ().getId())){
             throw new UnauthorizedException ("Remover not the author");
         }
 
