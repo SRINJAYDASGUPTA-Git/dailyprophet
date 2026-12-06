@@ -29,6 +29,7 @@ import type {
 
 const COMMENTS_PAGE_SIZE = 10;
 const REPLIES_PAGE_SIZE = 10;
+const MAX_VISUAL_INDENT_DEPTH = 3;
 
 interface CommentsPanelProps {
     postId: string;
@@ -92,6 +93,30 @@ function hasMorePages<T>(
     return incomingLength === pageSize;
 }
 
+function toLikedByArray(likedBy?: string[] | Set<string>): string[] {
+    if (!likedBy) return [];
+    const raw = Array.isArray(likedBy) ? likedBy : Array.from(likedBy);
+    return Array.from(new Set(raw.filter(Boolean)));
+}
+
+function getLikesCount(comment: CommentResponse): number {
+    if (comment.likedBy !== undefined) {
+        return toLikedByArray(comment.likedBy).length;
+    }
+    return 0;
+}
+
+function isLikedByCurrentUser(
+    comment: CommentResponse,
+    currentUserId: string | undefined,
+    fallbackLikedIds: Set<string>
+): boolean {
+    if (comment.likedBy !== undefined && currentUserId) {
+        return toLikedByArray(comment.likedBy).includes(currentUserId);
+    }
+    return Boolean(comment.id && fallbackLikedIds.has(comment.id));
+}
+
 function CommentSkeletonRow() {
     return (
         <div className="flex animate-pulse gap-2.5 px-4 py-3">
@@ -106,12 +131,12 @@ function CommentSkeletonRow() {
 }
 
 export function CommentsPanel({
-                                  postId,
-                                  initialCount = 0,
-                                  onClose,
-                                  onCommentsCountChange,
-                                  className = "",
-                              }: CommentsPanelProps) {
+    postId,
+    initialCount = 0,
+    onClose,
+    onCommentsCountChange,
+    className = "",
+}: CommentsPanelProps) {
     const { user: currentUser } = useUser();
 
     // Top-level comments
@@ -123,7 +148,7 @@ export function CommentsPanel({
     const [error, setError] = useState<string | null>(null);
     const [totalCount, setTotalCount] = useState(initialCount);
 
-    // Nested replies keyed by top-level parentCommentId
+    // Nested replies keyed by ANY comment's id (supports arbitrary depth)
     const [repliesMap, setRepliesMap] = useState<Record<string, ReplyThreadState>>({});
 
     // Composer state
@@ -136,8 +161,10 @@ export function CommentsPanel({
     const [editDraft, setEditDraft] = useState("");
     const [savingEdit, setSavingEdit] = useState(false);
 
-    // Session-local like tracking (CommentResponse currently returns likes: number only)
-    const [likedIds, setLikedIds] = useState<Set<string>>(() => new Set());
+    // Fallback like tracking if a response ever omits likedBy
+    const [fallbackLikedIds, setFallbackLikedIds] = useState<Set<string>>(
+        () => new Set()
+    );
     const [likingIds, setLikingIds] = useState<Set<string>>(() => new Set());
     const [deletingIds, setDeletingIds] = useState<Set<string>>(() => new Set());
 
@@ -145,11 +172,11 @@ export function CommentsPanel({
 
     const currentAuthorFallback: UserLeanResponse | undefined = currentUser
         ? {
-            id: currentUser.id,
-            name: currentUser.name,
-            username: currentUser.username,
-            imageUrl: currentUser.imageUrl,
-        }
+              id: currentUser.id,
+              name: currentUser.name,
+              username: currentUser.username,
+              imageUrl: currentUser.imageUrl,
+          }
         : undefined;
 
     useEffect(() => {
@@ -171,6 +198,38 @@ export function CommentsPanel({
         document.addEventListener("keydown", handleKeyDown);
         return () => document.removeEventListener("keydown", handleKeyDown);
     }, [editingId, replyTarget, onClose]);
+
+    // Updates a comment regardless of whether it is top-level or nested at any depth
+    const updateCommentEverywhere = useCallback(
+        (targetId: string, updater: (c: CommentResponse) => CommentResponse) => {
+            setComments((prev) =>
+                prev.some((c) => c.id === targetId)
+                    ? prev.map((c) => (c.id === targetId ? updater(c) : c))
+                    : prev
+            );
+
+            setRepliesMap((prev) => {
+                let changed = false;
+                const next: Record<string, ReplyThreadState> = { ...prev };
+
+                for (const key of Object.keys(prev)) {
+                    const entry = prev[key];
+                    if (entry.items.some((r) => r.id === targetId)) {
+                        next[key] = {
+                            ...entry,
+                            items: entry.items.map((r) =>
+                                r.id === targetId ? updater(r) : r
+                            ),
+                        };
+                        changed = true;
+                    }
+                }
+
+                return changed ? next : prev;
+            });
+        },
+        []
+    );
 
     const fetchComments = useCallback(
         async (targetPage: number, mode: "initial" | "more") => {
@@ -262,11 +321,11 @@ export function CommentsPanel({
                         targetPage === 0
                             ? incoming
                             : [
-                                ...existing,
-                                ...incoming.filter(
-                                    (r) => !existing.some((e) => e.id === r.id)
-                                ),
-                            ];
+                                  ...existing,
+                                  ...incoming.filter(
+                                      (r) => !existing.some((e) => e.id === r.id)
+                                  ),
+                              ];
 
                     return {
                         ...prev,
@@ -306,40 +365,27 @@ export function CommentsPanel({
         []
     );
 
-    const toggleReplies = (parentCommentId: string) => {
-        const state = repliesMap[parentCommentId];
+    const toggleReplies = (commentId: string) => {
+        const state = repliesMap[commentId];
         if (!state || !state.loaded) {
-            void fetchReplies(parentCommentId, 0);
+            void fetchReplies(commentId, 0);
             return;
         }
         setRepliesMap((prev) => ({
             ...prev,
-            [parentCommentId]: {
-                ...prev[parentCommentId],
-                expanded: !prev[parentCommentId].expanded,
+            [commentId]: {
+                ...prev[commentId],
+                expanded: !prev[commentId].expanded,
             },
         }));
     };
 
-    const startReply = (
-        parentCommentId: string,
-        author?: UserLeanResponse,
-        isReplyingToNestedReply = false
-    ) => {
+    const startReply = (targetCommentId: string, author?: UserLeanResponse) => {
         const handle = author?.username
             ? `@${author.username}`
             : author?.name ?? "Correspondent";
 
-        setReplyTarget({ parentCommentId, mentionLabel: handle });
-
-        if (isReplyingToNestedReply && author?.username) {
-            setDraft((prev) =>
-                prev.startsWith(`@${author.username} `)
-                    ? prev
-                    : `@${author.username} ${prev}`
-            );
-        }
-
+        setReplyTarget({ parentCommentId: targetCommentId, mentionLabel: handle });
         setTimeout(() => inputRef.current?.focus(), 0);
     };
 
@@ -351,9 +397,12 @@ export function CommentsPanel({
         setSubmitting(true);
         try {
             if (replyTarget) {
+                const parentId = replyTarget.parentCommentId;
+                const existingThread = repliesMap[parentId];
+
                 // Controller expects `@RequestBody String body`; text/plain avoids JSON quotes
                 const res = await axiosInstance.post(
-                    `/comments/${replyTarget.parentCommentId}/replies`,
+                    `/comments/${parentId}/replies`,
                     text,
                     { headers: { "Content-Type": "text/plain" } }
                 );
@@ -361,33 +410,52 @@ export function CommentsPanel({
                 const created: CommentResponse = {
                     ...rawCreated,
                     author: rawCreated.author ?? currentAuthorFallback,
+                    likedBy: rawCreated.likedBy ?? [],
+                    replyCount: rawCreated.replyCount ?? 0,
                 };
 
-                const parentId = replyTarget.parentCommentId;
-                setRepliesMap((prev) => {
-                    const existing = prev[parentId];
-                    return {
+                // Increment parent's replyCount whether it's top-level or nested
+                updateCommentEverywhere(parentId, (c) => ({
+                    ...c,
+                    replyCount: (c.replyCount ?? 0) + 1,
+                }));
+
+                if (existingThread?.loaded) {
+                    setRepliesMap((prev) => {
+                        const entry = prev[parentId];
+                        const alreadyExists = entry.items.some(
+                            (item) => item.id === created.id
+                        );
+                        return {
+                            ...prev,
+                            [parentId]: {
+                                ...entry,
+                                items: alreadyExists
+                                    ? entry.items
+                                    : [...entry.items, created],
+                                expanded: true,
+                                error: null,
+                            },
+                        };
+                    });
+                } else {
+                    // Load page 0 so any prior replies on the server aren't hidden
+                    setRepliesMap((prev) => ({
                         ...prev,
                         [parentId]: {
-                            items: [...(existing?.items ?? []), created],
-                            page: existing?.page ?? 0,
-                            hasMore: existing?.hasMore ?? false,
+                            items: [created],
+                            page: 0,
+                            hasMore: false,
                             loading: false,
                             loaded: true,
                             expanded: true,
                             error: null,
                         },
-                    };
-                });
+                    }));
+                    void fetchReplies(parentId, 0);
+                }
 
-                setComments((prev) =>
-                    prev.map((c) =>
-                        c.id === parentId
-                            ? { ...c, replyCount: (c.replyCount ?? 0) + 1 }
-                            : c
-                    )
-                );
-
+                onCommentsCountChange?.(1);
                 setReplyTarget(null);
             } else {
                 const payload: CommentRequest = { postId, body: text };
@@ -396,6 +464,8 @@ export function CommentsPanel({
                 const created: CommentResponse = {
                     ...rawCreated,
                     author: rawCreated.author ?? currentAuthorFallback,
+                    likedBy: rawCreated.likedBy ?? [],
+                    replyCount: rawCreated.replyCount ?? 0,
                 };
 
                 setComments((prev) => [created, ...prev]);
@@ -417,53 +487,45 @@ export function CommentsPanel({
         }
     };
 
-    const updateCommentInState = (
-        commentId: string,
-        parentCommentId: string | null,
-        updater: (c: CommentResponse) => CommentResponse
-    ) => {
-        if (!parentCommentId) {
-            setComments((prev) =>
-                prev.map((c) => (c.id === commentId ? updater(c) : c))
-            );
-        } else {
-            setRepliesMap((prev) => {
-                const entry = prev[parentCommentId];
-                if (!entry) return prev;
-                return {
-                    ...prev,
-                    [parentCommentId]: {
-                        ...entry,
-                        items: entry.items.map((r) =>
-                            r.id === commentId ? updater(r) : r
-                        ),
-                    },
-                };
-            });
-        }
-    };
-
-    const handleLikeToggle = async (
-        comment: CommentResponse,
-        parentCommentId: string | null
-    ) => {
+    const handleLikeToggle = async (comment: CommentResponse) => {
         const commentId = comment.id;
         if (!commentId || likingIds.has(commentId)) return;
 
-        const currentlyLiked = likedIds.has(commentId);
+        const uid = currentUser?.id;
+        const currentlyLiked = isLikedByCurrentUser(
+            comment,
+            uid,
+            fallbackLikedIds
+        );
         const nextLiked = !currentlyLiked;
 
+        const applyOptimisticLike = (likeState: boolean) => {
+            setFallbackLikedIds((prev) => {
+                const next = new Set(prev);
+                if (likeState) next.add(commentId);
+                else next.delete(commentId);
+                return next;
+            });
+
+            updateCommentEverywhere(commentId, (c) => {
+                if (c.likedBy !== undefined && uid) {
+                    const currentArr = toLikedByArray(c.likedBy);
+                    const nextArr = likeState
+                        ? currentArr.includes(uid)
+                            ? currentArr
+                            : [...currentArr, uid]
+                        : currentArr.filter((id) => id !== uid);
+                    return { ...c, likedBy: nextArr, likes: nextArr.length };
+                }
+                return {
+                    ...c,
+                    likes: Math.max(0, (c.likedBy?.length ?? 0) + (likeState ? 1 : -1)),
+                };
+            });
+        };
+
         setLikingIds((prev) => new Set(prev).add(commentId));
-        setLikedIds((prev) => {
-            const next = new Set(prev);
-            if (nextLiked) next.add(commentId);
-            else next.delete(commentId);
-            return next;
-        });
-        updateCommentInState(commentId, parentCommentId, (c) => ({
-            ...c,
-            likes: Math.max(0, (c.likes ?? 0) + (nextLiked ? 1 : -1)),
-        }));
+        applyOptimisticLike(nextLiked);
 
         try {
             if (nextLiked) {
@@ -472,16 +534,7 @@ export function CommentsPanel({
                 await axiosInstance.delete(`/comments/${commentId}/unlike`);
             }
         } catch {
-            setLikedIds((prev) => {
-                const next = new Set(prev);
-                if (currentlyLiked) next.add(commentId);
-                else next.delete(commentId);
-                return next;
-            });
-            updateCommentInState(commentId, parentCommentId, (c) => ({
-                ...c,
-                likes: Math.max(0, (c.likes ?? 0) + (nextLiked ? -1 : 1)),
-            }));
+            applyOptimisticLike(currentlyLiked);
             toast.add({
                 title: "Could not update endorsement",
                 description: "Please try again.",
@@ -502,10 +555,7 @@ export function CommentsPanel({
         setEditDraft(comment.body ?? "");
     };
 
-    const handleSaveEdit = async (
-        comment: CommentResponse,
-        parentCommentId: string | null
-    ) => {
+    const handleSaveEdit = async (comment: CommentResponse) => {
         const commentId = comment.id;
         const text = editDraft.trim();
         if (!commentId || !text || savingEdit) return;
@@ -520,7 +570,7 @@ export function CommentsPanel({
             const res = await axiosInstance.put("/comments", payload);
             const updated: CommentResponse = res.data?.data ?? res.data;
 
-            updateCommentInState(commentId, parentCommentId, (c) => ({
+            updateCommentEverywhere(commentId, (c) => ({
                 ...c,
                 ...updated,
                 author: updated.author ?? c.author,
@@ -554,33 +604,32 @@ export function CommentsPanel({
             if (!parentCommentId) {
                 setComments((prev) => prev.filter((c) => c.id !== commentId));
                 setTotalCount((c) => Math.max(0, c - 1));
-                onCommentsCountChange?.(-1);
             } else {
                 setRepliesMap((prev) => {
                     const entry = prev[parentCommentId];
                     if (!entry) return prev;
-                    return {
+                    const next = {
                         ...prev,
                         [parentCommentId]: {
                             ...entry,
                             items: entry.items.filter((r) => r.id !== commentId),
                         },
                     };
+                    delete next[commentId];
+                    return next;
                 });
-                setComments((prev) =>
-                    prev.map((c) =>
-                        c.id === parentCommentId
-                            ? {
-                                ...c,
-                                replyCount: Math.max(
-                                    0,
-                                    (c.replyCount ?? 1) - 1
-                                ),
-                            }
-                            : c
-                    )
-                );
+
+                updateCommentEverywhere(parentCommentId, (c) => ({
+                    ...c,
+                    replyCount: Math.max(0, (c.replyCount ?? 1) - 1),
+                }));
             }
+
+            if (replyTarget?.parentCommentId === commentId) {
+                setReplyTarget(null);
+            }
+
+            onCommentsCountChange?.(-1);
 
             toast.add({
                 title: "Comment redacted",
@@ -604,8 +653,9 @@ export function CommentsPanel({
 
     const renderCommentItem = (
         comment: CommentResponse,
-        parentCommentId: string | null
-    ) => {
+        parentCommentId: string | null,
+        depth = 0
+    ): React.ReactNode => {
         const commentId = comment.id;
         if (!commentId) return null;
 
@@ -613,20 +663,37 @@ export function CommentsPanel({
         const isOwner = Boolean(
             currentUser?.id && author?.id && currentUser.id === author.id
         );
-        const isLiked = likedIds.has(commentId);
-        const likesCount = comment.likes ?? 0;
+        const isLiked = isLikedByCurrentUser(
+            comment,
+            currentUser?.id,
+            fallbackLikedIds
+        );
+        const likesCount = getLikesCount(comment);
         const isEditing = editingId === commentId;
         const isDeleting = deletingIds.has(commentId);
-        const isReply = Boolean(parentCommentId);
+        const isReply = depth > 0;
         const profileHref = author?.id ? `/profile/${author.id}` : "#";
-        const replyState = !isReply ? repliesMap[commentId] : undefined;
+        const replyState = repliesMap[commentId];
         const replyCount = comment.replyCount ?? replyState?.items.length ?? 0;
+        const canToggleReplies =
+            replyCount > 0 || Boolean(replyState?.loaded && replyState.items.length > 0);
+
+        const itemSpacing =
+            depth === 0
+                ? "px-4 py-3"
+                : depth <= MAX_VISUAL_INDENT_DEPTH
+                  ? "pl-3.5 pt-2.5"
+                  : "pl-2 pt-2.5";
+
+        const branchSpacing =
+            depth === 0
+                ? "ml-4 mt-1.5"
+                : depth < MAX_VISUAL_INDENT_DEPTH
+                  ? "ml-3 mt-1.5"
+                  : "ml-1.5 mt-1.5";
 
         return (
-            <div
-                key={commentId}
-                className={isReply ? "pl-5 pt-2.5" : "px-4 py-3"}
-            >
+            <div key={commentId} className={itemSpacing}>
                 <div className="flex items-start gap-2.5">
                     {/* Avatar */}
                     <Link
@@ -671,12 +738,7 @@ export function CommentsPanel({
                             {/* Like */}
                             <button
                                 type="button"
-                                onClick={() =>
-                                    void handleLikeToggle(
-                                        comment,
-                                        parentCommentId
-                                    )
-                                }
+                                onClick={() => void handleLikeToggle(comment)}
                                 disabled={likingIds.has(commentId)}
                                 aria-pressed={isLiked}
                                 title={
@@ -707,12 +769,7 @@ export function CommentsPanel({
                                 <div className="flex items-center gap-1.5">
                                     <button
                                         type="button"
-                                        onClick={() =>
-                                            void handleSaveEdit(
-                                                comment,
-                                                parentCommentId
-                                            )
-                                        }
+                                        onClick={() => void handleSaveEdit(comment)}
                                         disabled={savingEdit || !editDraft.trim()}
                                         className="inline-flex items-center gap-1 rounded-xs bg-primary px-2 py-1 font-mono text-[10px] font-semibold tracking-wider text-primary-foreground uppercase disabled:opacity-50"
                                     >
@@ -736,7 +793,7 @@ export function CommentsPanel({
                                 </div>
                             </div>
                         ) : (
-                            <p className="mt-0.5 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-card-foreground/90">
+                            <p className="mt-0.5 whitespace-pre-wrap wrap-break-word text-[13px] leading-relaxed text-card-foreground/90">
                                 {comment.body}
                             </p>
                         )}
@@ -746,13 +803,7 @@ export function CommentsPanel({
                             <div className="mt-1.5 flex items-center gap-3 font-mono text-[10px] tracking-wider text-muted-foreground uppercase">
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        startReply(
-                                            parentCommentId ?? commentId,
-                                            author,
-                                            isReply
-                                        )
-                                    }
+                                    onClick={() => startReply(commentId, author)}
                                     className="inline-flex items-center gap-1 transition-colors hover:text-gold"
                                 >
                                     <CornerDownRight className="size-3" />
@@ -788,8 +839,8 @@ export function CommentsPanel({
                             </div>
                         )}
 
-                        {/* Replies Toggle (top-level comments only) */}
-                        {!isReply && (replyCount > 0 || replyState?.loaded) && (
+                        {/* Replies Toggle (available at every nesting depth) */}
+                        {canToggleReplies && (
                             <div className="mt-2">
                                 <button
                                     type="button"
@@ -817,22 +868,20 @@ export function CommentsPanel({
                     </div>
                 </div>
 
-                {/* Nested Replies */}
-                {!isReply && replyState?.expanded && (
-                    <div className="ml-4 mt-1 border-l border-border/80">
+                {/* Recursive Nested Replies */}
+                {replyState?.expanded && (
+                    <div className={`${branchSpacing} border-l border-border/80`}>
                         {replyState.loading && replyState.items.length === 0 ? (
-                            <div className="flex items-center gap-2 py-2 pl-5 font-mono text-[10px] text-muted-foreground">
+                            <div className="flex items-center gap-2 py-2 pl-4 font-mono text-[10px] text-muted-foreground">
                                 <Loader2 className="size-3 animate-spin text-gold" />
                                 Loading replies...
                             </div>
                         ) : replyState.error ? (
-                            <div className="flex items-center gap-2 py-2 pl-5 font-mono text-[10px] text-destructive">
+                            <div className="flex items-center gap-2 py-2 pl-4 font-mono text-[10px] text-destructive">
                                 <span>{replyState.error}</span>
                                 <button
                                     type="button"
-                                    onClick={() =>
-                                        void fetchReplies(commentId, 0)
-                                    }
+                                    onClick={() => void fetchReplies(commentId, 0)}
                                     className="underline"
                                 >
                                     Retry
@@ -841,7 +890,7 @@ export function CommentsPanel({
                         ) : (
                             <>
                                 {replyState.items.map((reply) =>
-                                    renderCommentItem(reply, commentId)
+                                    renderCommentItem(reply, commentId, depth + 1)
                                 )}
 
                                 {replyState.hasMore && (
@@ -854,7 +903,7 @@ export function CommentsPanel({
                                             )
                                         }
                                         disabled={replyState.loading}
-                                        className="ml-5 mt-2 inline-flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-gold uppercase hover:underline disabled:opacity-50"
+                                        className="ml-4 mt-2 inline-flex items-center gap-1.5 font-mono text-[10px] tracking-wider text-gold uppercase hover:underline disabled:opacity-50"
                                     >
                                         {replyState.loading && (
                                             <Loader2 className="size-3 animate-spin" />
@@ -903,7 +952,7 @@ export function CommentsPanel({
             </header>
 
             {/* Scrollable Thread */}
-            <div className="min-h-[200px] flex-1 divide-y divide-border/60 overflow-y-auto">
+            <div className="min-h-50 flex-1 divide-y divide-border/60 overflow-y-auto">
                 {loading ? (
                     <div>
                         <CommentSkeletonRow />
@@ -934,7 +983,7 @@ export function CommentsPanel({
                 ) : (
                     <>
                         {comments.map((comment) =>
-                            renderCommentItem(comment, null)
+                            renderCommentItem(comment, null, 0)
                         )}
 
                         {hasMore && (
@@ -999,7 +1048,7 @@ export function CommentsPanel({
                                 ? `Reply to ${replyTarget.mentionLabel}...`
                                 : "Add a note to the ledger..."
                         }
-                        className="max-h-24 min-h-[36px] flex-1 resize-none rounded-sm border border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-gold/70 focus:outline-none"
+                        className="max-h-24 min-h-9 flex-1 resize-none rounded-sm border border-border bg-card px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus:border-gold/70 focus:outline-none"
                     />
 
                     <button
