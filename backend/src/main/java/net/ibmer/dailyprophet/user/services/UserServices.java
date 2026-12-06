@@ -15,11 +15,15 @@ import net.ibmer.dailyprophet.user.models.User;
 import net.ibmer.dailyprophet.user.repositories.UserRepository;
 import net.ibmer.dailyprophet.wand.models.Wand;
 import net.ibmer.dailyprophet.wand.repositories.WandRepo;
+import org.apache.coyote.BadRequestException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.http.*;
 import org.springframework.security.core.Authentication;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.client.RestTemplate;
+import org.springframework.web.server.ResponseStatusException;
 
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
@@ -33,6 +37,7 @@ import java.util.regex.Pattern;
 @Service
 @RequiredArgsConstructor
 public class UserServices {
+    private final UsernameBloomFilterService usernameBloomFilterService;
     private final UserRepository userRepository;
     private final UserMapper userMapper;
     private final HouseRepo houseRepository;
@@ -47,6 +52,8 @@ public class UserServices {
     );
     private final WandRepo wandRepo;
     private final PatronusRepo patronusRepo;
+
+    private static final String USERNAME_REGEX = "^[a-zA-Z0-9._]{3,30}$";
 
     @Transactional
     public List<UserLeanResponse> searchUsers(String rawQuery, int limit) {
@@ -74,6 +81,7 @@ public class UserServices {
                 PageRequest.of (0, safeLimit)
         );
     }
+
     @Transactional
     public UserFullResponse getCurrentUser(Authentication connectedUser) {
         if (connectedUser == null || !(connectedUser.getPrincipal() instanceof User principal)) {
@@ -86,35 +94,86 @@ public class UserServices {
         return userMapper.toUserFullResponse(managedUser);
     }
 
-    public UserFullResponse updateCurrentUser(Authentication connectedUser, UserUpdateRequest request) {
-        User principalUser = (User) connectedUser.getPrincipal();
-        if(principalUser == null){
-            throw new UnauthorizedException("Login Please");
+    @Transactional
+    public boolean isUsernameAvailable(String rawUsername) {
+        if (rawUsername == null) {
+            return false;
         }
 
-        User user = userRepository.findById (principalUser.getId ()).orElseThrow (
-                () -> new NoSuchElementException ("User not found")
-        );
+        String normalized = rawUsername.trim().toLowerCase();
+        if (!normalized.matches(USERNAME_REGEX)) {
+            return false;
+        }
+
+        // Fast path: Bloom filter says definitely not present -> skip PostgreSQL
+        if (!usernameBloomFilterService.isUsernameTaken(normalized)) {
+            return true;
+        }
+
+        // Slow path: confirm against DB (handles 1% false positives & old renamed handles)
+        return !userRepository.existsByUsernameIgnoreCase(normalized);
+    }
+
+    @Transactional
+    public UserFullResponse updateCurrentUser(
+            Authentication authentication,
+            UserUpdateRequest request
+    ) {
+        User principal = (User) authentication.getPrincipal();
+        if (principal == null){
+                throw new UnauthorizedException("Login Please");
+        }
+        User user = userRepository.findById(principal.getId())
+                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "User not found"));
+
+        if (request.name() != null && !request.name().isBlank()) {
+            user.setName(request.name().trim());
+        }
+
+        String newlyClaimedUsername = null;
+        if (request.username() != null && !request.username().isBlank()) {
+            String nextUsername = request.username().trim();
+            if (!nextUsername.equalsIgnoreCase(user.getUsername())) {
+                if (!nextUsername.matches(USERNAME_REGEX)) {
+                    throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Invalid username format.");
+                }
+                if (!isUsernameAvailable(nextUsername)) {
+                    throw new ResponseStatusException(HttpStatus.CONFLICT, "Username is already taken.");
+                }
+                user.setUsername(nextUsername);
+                newlyClaimedUsername = nextUsername;
+            }
+        }
 
         if (request.bio() != null) {
-            String cleanedBio = request.bio()
-                    .replace("\r\n", "\n")
-                    .replace("\r", "\n")
-                    .replaceAll("\n{3,}", "\n\n") // max 1 blank line between paragraphs
-                    .trim();
+            String cleanedBio = request.bio().trim();
+            if (cleanedBio.length() > 300) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Bio cannot exceed 300 characters.");
+            }
             user.setBio(cleanedBio);
         }
 
-        if (request.name() != null) {
-            user.setName(request.name());
-        }
-        if (request.imageUrl() != null) {
-            user.setImageUrl(request.imageUrl());
-        }
-        userRepository.save(user);
-        return userMapper.toUserFullResponse(user);
-    }
+        user.setImageUrl(
+                request.imageUrl() != null && !request.imageUrl().isBlank()
+                        ? request.imageUrl().trim()
+                        : null
+        );
 
+        User saved = userRepository.save(user);
+
+        // Add to Bloom filter only after the DB transaction actually commits
+        if (newlyClaimedUsername != null) {
+            final String handleToAdd = newlyClaimedUsername;
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    usernameBloomFilterService.addUsername(handleToAdd);
+                }
+            });
+        }
+
+        return userMapper.toUserFullResponse(saved);
+    }
 
     @Transactional
     public void followUser(Authentication connectedUser, UUID toFollow){

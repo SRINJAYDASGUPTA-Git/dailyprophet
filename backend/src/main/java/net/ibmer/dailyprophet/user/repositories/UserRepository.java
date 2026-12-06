@@ -49,5 +49,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("contains") String contains,
             Pageable pageable
     );
+
+    boolean existsByUsernameIgnoreCase(String nextUsername);
+
+    @Query("SELECT u.username FROM User u WHERE u.username IS NOT NULL")
+    List<String> findAllUsernames();
 }
 

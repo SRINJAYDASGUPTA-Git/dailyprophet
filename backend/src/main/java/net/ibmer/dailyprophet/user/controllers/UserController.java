@@ -122,27 +122,27 @@ public class UserController {
     @PostMapping ("/verify-ww-access")
     public ResponseEntity<?> verifyUserHasAccessToWWProfile(@RequestBody VerifyWWAccessRequest request) throws BadRequestException {
         String trimmedUid = request.uid () != null ? request.uid ().trim() : "";
-        System.out.println ("=======================================================");
-        System.out.println ("SERVICE FUNCTION START");
-        System.out.println ("=======================================================");
-
-        System.out.println ("UID: "+ request.uid ());
-        System.out.println ("Old Name: "+ request.oldName ());
-        System.out.println ("Unicode character "+ request.specialCharUnicode ());
+//        System.out.println ("=======================================================");
+//        System.out.println ("SERVICE FUNCTION START");
+//        System.out.println ("=======================================================");
+//
+//        System.out.println ("UID: "+ request.uid ());
+//        System.out.println ("Old Name: "+ request.oldName ());
+//        System.out.println ("Unicode character "+ request.specialCharUnicode ());
         WizardingWorldProfile newProfile = userService.fetchWizardingWorldProfile(trimmedUid);
 
-        System.out.println("------------------------------------------------");
-
-        System.out.println("Fetched New Profile: ");
-
-        System.out.println("------------------------------------------------");
-
-        System.out.printf ("UID: %s\n Name: %s\n House: %s\n", newProfile.uid (), newProfile.name (), newProfile.house ());
+//        System.out.println("------------------------------------------------");
+//
+//        System.out.println("Fetched New Profile: ");
+//
+//        System.out.println("------------------------------------------------");
+//
+//        System.out.printf ("UID: %s\n Name: %s\n House: %s\n", newProfile.uid (), newProfile.name (), newProfile.house ());
 
         int splCharCodePoint = Integer.parseInt(request.specialCharUnicode ().replaceFirst("(?i)^U\\+", ""), 16);
         int firstCharCodePoint = newProfile.name ().codePointAt(0);
 
-        System.out.printf ("Special Char Codepoint: %d\t First Char Codepoint: %d", splCharCodePoint, firstCharCodePoint);
+//        System.out.printf ("Special Char Codepoint: %d\t First Char Codepoint: %d", splCharCodePoint, firstCharCodePoint);
 
         if((splCharCodePoint != firstCharCodePoint) || newProfile.name ().equals (request.oldName ())){
             return ResponseEntity

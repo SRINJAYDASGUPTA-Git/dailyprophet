@@ -35,6 +35,7 @@ public class SecurityConfig {
                                 "/api/v1/patronusCharms/**",
                                 "/api/v1/auth/activate",
                                 "/api/v1/ws-chat/**",
+                                "/api/v1/users/check-username",
                                 "/v3/api-docs",
                                 "/v3/api-docs/**",
                                 "/swagger-resources",

@@ -22,40 +22,30 @@ public class UsernameBloomFilterService {
 
     @PostConstruct
     public void init() {
-        // Expected elements: 100,000 (adjust based on expected user base)
-        // False positive probability: 1% (0.01)
         usernameFilter = BloomFilter.create(
                 Funnels.stringFunnel(StandardCharsets.UTF_8),
                 100_000,
                 0.01
         );
 
-        // Load existing usernames from MongoDB on startup
-        List<User> users = userRepository.findAll(); // Assuming you have findAll()
-        for (User user : users) {
-            // Replace getUsername() with your actual getter (e.g., getEmail() or getWizardName())
-            if (user.getUsername() != null) {
-                usernameFilter.put(user.getUsername().toLowerCase());
+        List<String> usernames = userRepository.findAllUsernames();
+        for (String handle : usernames) {
+            String normalized = handle.trim().toLowerCase();
+            if (!normalized.isEmpty()) {
+                usernameFilter.put(normalized);
             }
         }
-        System.out.println("Bloom Filter initialized with " + users.size() + " usernames.");
+        System.out.println("Bloom Filter initialized with " + usernames.size() + " usernames.");
     }
 
-    /**
-     * Checks if a username might be taken.
-     * @return true if it MIGHT be taken, false if it is DEFINITELY available.
-     */
     public boolean isUsernameTaken(String username) {
         if (username == null || username.trim().isEmpty()) return true;
-        return usernameFilter.mightContain(username.toLowerCase());
+        return usernameFilter.mightContain(username.trim().toLowerCase());
     }
 
-    /**
-     * Adds a newly registered username to the filter.
-     */
     public void addUsername(String username) {
-        if (username != null) {
-            usernameFilter.put(username.toLowerCase());
+        if (username != null && !username.trim().isEmpty()) {
+            usernameFilter.put(username.trim().toLowerCase());
         }
     }
 }
