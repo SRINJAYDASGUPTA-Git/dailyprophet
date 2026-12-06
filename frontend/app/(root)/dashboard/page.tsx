@@ -337,7 +337,7 @@ export default function DashboardPage() {
                                     />
 
                                     {isCommentsOpen && post.id && (
-                                        <div className="relative w-full lg:w-[404px] lg:shrink-0">
+                                        <div className="relative w-full lg:w-101 lg:shrink-0">
                                             <CommentsPanel
                                                 postId={post.id}
                                                 initialCount={
@@ -354,7 +354,7 @@ export default function DashboardPage() {
                                                         delta
                                                     )
                                                 }
-                                                className="max-h-[460px] w-full rounded-t-none border-t-0 lg:absolute lg:inset-0 lg:max-h-none lg:rounded-t-sm lg:rounded-l-none lg:border-t lg:border-l-0"
+                                                className="max-h-115 w-full rounded-t-none border-t-0 lg:absolute lg:inset-0 lg:max-h-none lg:rounded-t-sm lg:rounded-l-none lg:border-t lg:border-l-0"
                                             />
                                         </div>
                                     )}
