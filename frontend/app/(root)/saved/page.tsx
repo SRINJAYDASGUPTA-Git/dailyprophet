@@ -54,17 +54,17 @@ function updateIdArray(
     return add ? [...filtered, userId] : filtered;
 }
 
-function toTimestampMs(timestamp?: string): number {
-    if (!timestamp) return 0;
-    const ms = new Date(timestamp).getTime();
+function toTimestampMs(savedAt?: string): number {
+    if (!savedAt) return 0;
+    const ms = new Date(savedAt).getTime();
     return Number.isNaN(ms) ? 0 : ms;
 }
 
-function sortMostRecentFirst(list: PostResponse[]): PostResponse[] {
-    return [...list].sort(
-        (a, b) => toTimestampMs(b.timestamp) - toTimestampMs(a.timestamp)
-    );
-}
+// function sortMostRecentFirst(list: PostResponse[]): PostResponse[] {
+//     return [...list].sort(
+//         (a, b) => toTimestampMs(b.savedAt) - toTimestampMs(a.savedAt)
+//     );
+// }
 
 function GridTileSkeleton() {
     return (
@@ -236,7 +236,7 @@ export default function SavedPostsPage() {
                                       (p) => !prev.some((e) => e.id === p.id)
                                   ),
                               ];
-                    return sortMostRecentFirst(merged);
+                    return merged;
                 });
 
                 if (isArrayPayload) {

@@ -73,6 +73,7 @@ export interface PostResponse {
     likedBy?: string[];
     sharedBy?: string[];
     savedBy?: string[];
+    savedAt?: string;
     mediaUrls?: string[];
 }
 

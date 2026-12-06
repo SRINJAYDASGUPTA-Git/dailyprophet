@@ -367,10 +367,10 @@ export function DispatchPost({
                 {/* Top-left archival date overlay */}
                 {showDateOverlay && (
                     <time
-                        dateTime={post.timestamp}
+                        dateTime={post.savedAt}
                         className="pointer-events-none absolute top-2 left-2 z-10 rounded-xs border border-gold/35 bg-zinc-950/75 px-1.5 py-0.5 font-mono text-[9px] font-medium tracking-wider text-zinc-100 uppercase shadow-sm backdrop-blur-xs"
                     >
-                        {formatStaticDate(post.timestamp)}
+                        {formatStaticDate(post.savedAt)}
                     </time>
                 )}
 
