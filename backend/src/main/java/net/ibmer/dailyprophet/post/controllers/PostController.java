@@ -58,6 +58,14 @@ public class PostController {
     ){
         return ResponseEntity.ok(postService.getAllArchivedPosts(authentication, page, size));
     }
+@GetMapping("/saved")
+    public ResponseEntity<PageResponse<PostResponse>> getAllSavedPosts(
+            Authentication authentication,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "10") int size
+    ){
+        return ResponseEntity.ok(postService.getAllSavedPosts(authentication, page, size));
+    }
 
     @PostMapping
     public ResponseEntity<PostResponse> createPost(

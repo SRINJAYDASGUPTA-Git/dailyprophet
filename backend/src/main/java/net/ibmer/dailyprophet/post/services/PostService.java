@@ -283,4 +283,37 @@ public class PostService {
             log.info("User had not saved this post: {}", postId);
         }
     }
+
+    @Transactional
+    public PageResponse<PostResponse> getAllSavedPosts(Authentication connectedUser, int page, int size){
+        User principalUser = (User) connectedUser.getPrincipal();
+
+        if (principalUser == null){
+            throw new UnauthorizedException("No Authenticated User");
+        }
+
+        User user = userRepository.findById(principalUser.getId()).orElseThrow(
+                () -> new NoSuchElementException("User not Found")
+        );
+
+        if (size <1 || size > 20)
+            throw new IllegalArgumentException("Size should be between 1 and 20");
+
+        Pageable pageable = PageRequest.of(page, size);
+
+//        Page<Post> posts= postRepository.findAllByOwnerAndIsArchivedAndIsDeleted(user, isArchived, false, pageable);
+        Page<Post> posts= postRepository.findAllSavedPostsForUser(user.getId(), pageable);
+
+        List<PostResponse> postResponses = posts.stream().map(postMapper::toPostResponse).toList();
+
+        return PageResponse.<PostResponse>builder()
+                .content(postResponses)
+                .size(size)
+                .page(page)
+                .first(posts.isFirst())
+                .last(posts.isLast())
+                .totalElements(posts.getTotalElements())
+                .totalPages(posts.getTotalPages())
+                .build();
+    }
 }
