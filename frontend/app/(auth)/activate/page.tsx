@@ -69,8 +69,8 @@ export default function ActivateAccountPage() {
 
             if (response.status === 200) {
                 const data = response.data;
-                localStorage.setItem("access_token", data.data.access_token);
-                localStorage.setItem("refresh_token", data.data.refresh_token);
+                localStorage.setItem("access_token", data.access_token);
+                localStorage.setItem("refresh_token", data.refresh_token);
 
                 await refreshUser();
 
