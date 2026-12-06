@@ -310,28 +310,34 @@ public class PostService {
 //        Page<Post> posts= postRepository.findAllSavedPostsForUser(user.getId(), pageable);
 
         Page<SavedPost> savedPosts= savedPostRepository.findByUserIdOrderBySavedAtDesc(user.getId(), pageable);
-
-        List<PostResponse> postResponses = savedPosts.getContent()
-                .stream()
-                .map(savedPost -> postMapper.toPostResponse(savedPost.getPost()))
-                .toList();
-
-        postResponses = postResponses.forEach(
-                postResponse -> {
-                    postResponse.setSavedAt(
-
-                    );
-                }
-        );
+        Page<PostResponse> postResponses = savedPosts.map(savedPost -> {
+            PostResponse response = postMapper.toPostResponse(savedPost.getPost());
+            response.setSavedAt(savedPost.getSavedAt());
+            return response;
+        });
+//        List<PostResponse> postResponses = savedPosts.getContent()
+//                .stream()
+//                .map(savedPost -> postMapper.toPostResponse(savedPost.getPost()))
+//                .toList();
+//
+//        postResponses.forEach(
+//                postResponse -> {
+//                    LocalDateTime savedAt = savedPosts.stream().filter (
+//                            savedPost ->
+//                                    savedPost.getId ().equals (postResponse.getId ())
+//                    ).findFirst ().get ().getSavedAt ();
+//                    postResponse.setSavedAt(savedAt);
+//                }
+//        );
 
         return PageResponse.<PostResponse>builder()
-                .content(postResponses)
+                .content(postResponses.getContent ())
                 .size(size)
                 .page(page)
-                .first(savedPosts.isFirst())
-                .last(savedPosts.isLast())
-                .totalElements(savedPosts.getTotalElements())
-                .totalPages(savedPosts.getTotalPages())
+                .first(postResponses.isFirst())
+                .last(postResponses.isLast())
+                .totalElements(postResponses.getTotalElements())
+                .totalPages(postResponses.getTotalPages())
                 .build();
     }
 }
