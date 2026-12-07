@@ -11,6 +11,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDateTime;
 import java.util.List;
 
 @RestController
@@ -25,6 +26,10 @@ public class ChatController {
     // Frontend sends to: /app/chat.send
     @MessageMapping("/chat.send")
     public void processMessage(@Payload DirectMessage chatMessage) {
+        if (chatMessage.getTimestamp() == null) {
+            chatMessage.setTimestamp(LocalDateTime.now());
+        }
+
         DirectMessage savedMsg = messageRepository.save(chatMessage);
         messagingTemplate.convertAndSendToUser(
                 chatMessage.getRecipientUsername(),
