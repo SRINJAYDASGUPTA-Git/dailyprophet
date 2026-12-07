@@ -9,7 +9,8 @@ const ALLOWED_PREFIXES = new Set([
     "comments",
     "houses",
     "wands",
-    "patronusCharms"
+    "patronusCharms",
+    "messages"
 ]);
 
 type RouteContext = { params: Promise<{ path: string[] }> };

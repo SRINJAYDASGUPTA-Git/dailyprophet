@@ -49,12 +49,12 @@ export function ThemeToggle() {
             ) : theme === "dark" ? (
                 <>
                     <Sun className="size-4" />
-                    <span className="hidden sm:inline">Parchment</span>
+                    <span className="hidden sm:inline">Lumos Maxima</span>
                 </>
             ) : (
                 <>
                     <Moon className="size-4" />
-                    <span className="hidden sm:inline">Midnight</span>
+                    <span className="hidden sm:inline">Nox</span>
                 </>
             )}
         </Button>

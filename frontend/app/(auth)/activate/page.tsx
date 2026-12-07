@@ -81,7 +81,7 @@ export default function ActivateAccountPage() {
                 });
 
                 // Change to "/link-ww-account" if you aren't using an /onboarding route
-                router.push("/onboarding");
+                router.push("/link-ww-account");
             }
         } catch {
             setHasError(true);
