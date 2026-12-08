@@ -27,7 +27,7 @@ import {
 
 import axiosInstance from "@/utils/axiosInstance";
 import { useUser } from "@/providers/UserContext";
-import { useOwlPostSocket } from "@/hooks/use-owl-post-socket";
+import { useOwlPost } from "@/providers/OwlPostContext";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import type { UserLeanResponse } from "@/types";
@@ -110,6 +110,26 @@ function toTimestampMs(timestamp?: string): number {
     return Number.isNaN(ms) ? 0 : ms;
 }
 
+function formatLastMessageRow(
+    msg: DirectMessage | undefined,
+    myUsername: string | undefined,
+    peer: ChatPeer
+): { senderPrefix: string; body: string } | null {
+    if (!msg) return null;
+
+    const isMine =
+        Boolean(myUsername) &&
+        msg.senderUsername?.toLowerCase() === myUsername!.toLowerCase();
+
+    const senderPrefix = isMine
+        ? "You"
+        : peer.name?.trim().split(/\s+/)[0] || msg.senderUsername;
+
+    const body = msg.messageType === "GIF" ? "Sent a GIF" : msg.content;
+
+    return { senderPrefix, body };
+}
+
 function extractIds(list: unknown): string[] {
     if (!Array.isArray(list)) return [];
     const ids: string[] = [];
@@ -130,7 +150,9 @@ function extractIds(list: unknown): string[] {
 function loadCachedPeers(myUsername: string): ChatPeer[] {
     if (typeof window === "undefined") return [];
     try {
-        const raw = localStorage.getItem(`${RECENT_PEERS_KEY_PREFIX}${myUsername}`);
+        const raw = localStorage.getItem(
+            `${RECENT_PEERS_KEY_PREFIX}${myUsername}`
+        );
         if (!raw) return [];
         const parsed = JSON.parse(raw);
         return Array.isArray(parsed)
@@ -163,7 +185,10 @@ function StatusBadge({
     const styles: Record<SocketStatus, { dot: string; label: string }> = {
         connected: { dot: "bg-emerald-400", label: "Live" },
         connecting: { dot: "bg-amber-400 animate-pulse", label: "Connecting" },
-        reconnecting: { dot: "bg-amber-400 animate-pulse", label: "Reconnecting" },
+        reconnecting: {
+            dot: "bg-amber-400 animate-pulse",
+            label: "Reconnecting",
+        },
         error: { dot: "bg-destructive", label: "Error" },
         disconnected: { dot: "bg-muted-foreground", label: "Offline" },
     };
@@ -171,10 +196,10 @@ function StatusBadge({
 
     return (
         <div className="flex items-center gap-2">
-      <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background/70 px-2 py-1 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-        <span className={`size-1.5 rounded-full ${cfg.dot}`} />
-          {cfg.label}
-      </span>
+            <span className="inline-flex items-center gap-1.5 rounded-sm border border-border bg-background/70 px-2 py-1 font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
+                <span className={`size-1.5 rounded-full ${cfg.dot}`} />
+                {cfg.label}
+            </span>
             {(status === "error" || status === "disconnected") && (
                 <button
                     type="button"
@@ -197,18 +222,21 @@ function OwlPostContent() {
     const searchParams = useSearchParams();
     const toParam = searchParams.get("to");
 
-    const userCtx = useUser() as ReturnType<typeof useUser> & {
-        accessToken?: string | null;
-        token?: string | null;
-    };
-    const { user: currentUser, loading: userLoading } = userCtx;
-
-    const accessToken =
-        userCtx.accessToken ??
-        userCtx.token ??
-        (typeof window !== "undefined"
-            ? localStorage.getItem("access_token")
-            : null);
+    const { user: currentUser, loading: userLoading } = useUser();
+    const {
+        status,
+        isConnected,
+        lastError,
+        reconnect,
+        sendMessage,
+        lastMessageByPeer,
+        unreadByPeer,
+        peersByKey,
+        registerPeer,
+        setActivePeerUsername,
+        syncLastMessage,
+        subscribeIncoming,
+    } = useOwlPost();
 
     const myUsername = currentUser?.username;
 
@@ -221,12 +249,9 @@ function OwlPostContent() {
     const [messagesByPeer, setMessagesByPeer] = useState<
         Record<string, DirectMessage[]>
     >({});
-    const [loadedHistoryPeers, setLoadedHistoryPeers] = useState<Set<string>>(
-        () => new Set()
-    );
+    const loadedHistoryPeersRef = useRef<Set<string>>(new Set());
     const [historyLoading, setHistoryLoading] = useState(false);
     const [historyError, setHistoryError] = useState<string | null>(null);
-    const [unreadByPeer, setUnreadByPeer] = useState<Record<string, number>>({});
 
     // --- Search inside Roster ---
     const [searchQuery, setSearchQuery] = useState("");
@@ -239,11 +264,17 @@ function OwlPostContent() {
 
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const composerInputRef = useRef<HTMLTextAreaElement>(null);
-    const activeUsernameRef = useRef<string | null>(null);
 
+    // Refs to read latest context maps inside callbacks/effects without re-triggering loops
+    const peersByKeyRef = useRef(peersByKey);
     useEffect(() => {
-        activeUsernameRef.current = activeUsername;
-    }, [activeUsername]);
+        peersByKeyRef.current = peersByKey;
+    }, [peersByKey]);
+
+    const lastMessageByPeerRef = useRef(lastMessageByPeer);
+    useEffect(() => {
+        lastMessageByPeerRef.current = lastMessageByPeer;
+    }, [lastMessageByPeer]);
 
     // Redirect unauthenticated visitors
     useEffect(() => {
@@ -252,11 +283,24 @@ function OwlPostContent() {
         }
     }, [currentUser, userLoading, router]);
 
-    // Helper to upsert a peer into the roster (optionally bumping them to the top)
+    // Tell OwlPostProvider which thread is currently open (clears unread + suppresses banner)
+    useEffect(() => {
+        setActivePeerUsername(activeUsername);
+        return () => setActivePeerUsername(null);
+    }, [activeUsername, setActivePeerUsername]);
+
+    // Helper to upsert a peer into the roster (idempotent to prevent re-render loops)
     const upsertPeer = useCallback(
-        (peer: ChatPeer, moveToTop = false) => {
-            if (!myUsername || peer.username.toLowerCase() === myUsername.toLowerCase()) {
+        (peer: ChatPeer, moveToTop = false, syncToContext = true) => {
+            if (
+                !myUsername ||
+                peer.username.toLowerCase() === myUsername.toLowerCase()
+            ) {
                 return;
+            }
+
+            if (syncToContext) {
+                registerPeer(peer);
             }
 
             setPeers((prev) => {
@@ -264,94 +308,87 @@ function OwlPostContent() {
                 const existingIdx = prev.findIndex(
                     (p) => p.username.toLowerCase() === key
                 );
-                let next: ChatPeer[];
 
-                if (existingIdx === -1) {
-                    next = [peer, ...prev];
-                } else {
-                    const merged = { ...prev[existingIdx], ...peer };
-                    if (moveToTop) {
-                        next = [
+                if (existingIdx !== -1) {
+                    const existing = prev[existingIdx];
+                    const merged: ChatPeer = { ...existing, ...peer };
+                    const unchanged =
+                        existing.id === merged.id &&
+                        existing.username === merged.username &&
+                        existing.name === merged.name &&
+                        existing.imageUrl === merged.imageUrl;
+
+                    if (unchanged && (!moveToTop || existingIdx === 0)) {
+                        return prev;
+                    }
+
+                    const next = moveToTop
+                        ? [
                             merged,
                             ...prev.filter((_, idx) => idx !== existingIdx),
-                        ];
-                    } else {
-                        next = prev.map((p, idx) => (idx === existingIdx ? merged : p));
-                    }
+                        ]
+                        : prev.map((p, idx) =>
+                            idx === existingIdx ? merged : p
+                        );
+
+                    saveCachedPeers(myUsername, next);
+                    return next;
                 }
 
+                const next = [peer, ...prev];
                 saveCachedPeers(myUsername, next);
                 return next;
             });
         },
-        [myUsername]
+        [myUsername, registerPeer]
     );
 
-    // --- Incoming STOMP Message Handler ---
-    const handleIncomingMessage = useCallback(
-        (msg: DirectMessage) => {
-            if (!myUsername) return;
+    // Subscribe to live incoming STOMP messages from OwlPostProvider
+    useEffect(() => {
+        if (!myUsername) return;
+        const myLower = myUsername.toLowerCase();
 
-            const isMine =
-                msg.senderUsername?.toLowerCase() === myUsername.toLowerCase();
+        return subscribeIncoming((msg) => {
+            const isMine = msg.senderUsername?.toLowerCase() === myLower;
             const peerUsername = isMine
                 ? msg.recipientUsername
                 : msg.senderUsername;
-
             if (!peerUsername) return;
-            const peerKey = peerUsername.toLowerCase();
 
+            const peerKey = peerUsername.toLowerCase();
             setMessagesByPeer((prev) => {
                 const current = prev[peerKey] ?? [];
-                // Deduplicate by MongoDB id if already present
-                if (msg.id && current.some((m) => m.id === msg.id)) {
-                    return prev;
-                }
-                return {
-                    ...prev,
-                    [peerKey]: [...current, msg],
-                };
+                if (msg.id && current.some((m) => m.id === msg.id)) return prev;
+                return { ...prev, [peerKey]: [...current, msg] };
             });
 
-            // Ensure sender appears in roster & bump thread to top
-            upsertPeer({ username: peerUsername, name: peerUsername }, true);
-
-            // Hydrate sender's full lean profile if we only have their username
-            void axiosInstance
-                .get("/users/search", { params: { q: peerUsername, limit: 5 } })
-                .then((res) => {
-                    const list: UserLeanResponse[] = res.data?.data ?? res.data ?? [];
-                    const exact = list.find(
-                        (u) => u.username?.toLowerCase() === peerKey
-                    );
-                    const resolved = exact ? toPeer(exact) : null;
-                    if (resolved) upsertPeer(resolved, false);
-                })
-                .catch(() => {});
-
-            // Increment unread count if user isn't actively viewing this thread
-            if (
-                !isMine &&
-                activeUsernameRef.current?.toLowerCase() !== peerKey
-            ) {
-                setUnreadByPeer((prev) => ({
-                    ...prev,
-                    [peerKey]: (prev[peerKey] ?? 0) + 1,
-                }));
-            }
-        },
-        [myUsername, upsertPeer]
-    );
-
-    // --- WebSocket Session ---
-    const { status, isConnected, lastError, sendMessage, reconnect } =
-        useOwlPostSocket({
-            accessToken,
-            currentUsername: myUsername,
-            onMessageReceived: handleIncomingMessage,
+            const known = peersByKeyRef.current[peerKey];
+            upsertPeer(
+                known ?? { username: peerUsername, name: peerUsername },
+                true,
+                false
+            );
         });
+    }, [myUsername, subscribeIncoming, upsertPeer]);
 
-    // --- Seed Roster from Cache + Following + ?to= Query Param ---
+    // Keep roster synced with MongoDB conversations hydrated by OwlPostProvider
+    useEffect(() => {
+        if (!myUsername) return;
+        const myLower = myUsername.toLowerCase();
+
+        Object.entries(lastMessageByPeer).forEach(([key, msg]) => {
+            const peer = peersByKey[key];
+            const uname =
+                msg.senderUsername?.toLowerCase() === myLower
+                    ? msg.recipientUsername
+                    : msg.senderUsername;
+            if (!uname) return;
+            // syncToContext = false prevents bouncing back into registerPeer
+            upsertPeer(peer ?? { username: uname, name: uname }, false, false);
+        });
+    }, [lastMessageByPeer, peersByKey, myUsername, upsertPeer]);
+
+    // Seed roster from local cache + following list
     useEffect(() => {
         if (!myUsername) return;
 
@@ -362,13 +399,13 @@ function OwlPostContent() {
             const cached = loadCachedPeers(myUsername);
             if (cached.length > 0 && !cancelled) {
                 setPeers(cached);
+                cached.forEach((p) => registerPeer(p));
             }
 
-            // 1. Hydrate user's following list so they have correspondents ready to message
-            const followingIds = extractIds((currentUser as any)?.following).slice(
-                0,
-                25
-            );
+            const followingIds = extractIds(
+                (currentUser as any)?.following
+            ).slice(0, 25);
+
             if (followingIds.length > 0) {
                 const results = await Promise.allSettled(
                     followingIds.map(async (id) => {
@@ -381,45 +418,8 @@ function OwlPostContent() {
                     results.forEach((r) => {
                         if (r.status === "fulfilled" && r.value) {
                             const peer = toPeer(r.value);
-                            if (peer) upsertPeer(peer, false);
+                            if (peer) upsertPeer(peer, false, true);
                         }
-                    });
-                }
-            }
-
-            // 2. Resolve deep-link /messages?to=<userId or username>
-            if (toParam && !cancelled) {
-                try {
-                    if (UUID_RE.test(toParam)) {
-                        const res = await axiosInstance.get(`/users/${toParam}/lean`);
-                        const lean = (res.data?.data ?? res.data) as UserLeanResponse;
-                        const peer = toPeer(lean);
-                        if (peer && !cancelled) {
-                            upsertPeer(peer, true);
-                            setActiveUsername(peer.username);
-                        }
-                    } else {
-                        const cleaned = toParam.replace(/^@+/, "");
-                        const res = await axiosInstance.get("/users/search", {
-                            params: { q: cleaned, limit: 5 },
-                        });
-                        const list: UserLeanResponse[] = res.data?.data ?? res.data ?? [];
-                        const exact = list.find(
-                            (u) => u.username?.toLowerCase() === cleaned.toLowerCase()
-                        );
-                        const peer = exact
-                            ? toPeer(exact)
-                            : { username: cleaned, name: cleaned };
-                        if (peer && !cancelled) {
-                            upsertPeer(peer, true);
-                            setActiveUsername(peer.username);
-                        }
-                    }
-                } catch {
-                    toast.add({
-                        title: "Correspondent not found",
-                        description: "Could not open that Owl Post thread.",
-                        type: "error",
                     });
                 }
             }
@@ -432,7 +432,68 @@ function OwlPostContent() {
         return () => {
             cancelled = true;
         };
-    }, [myUsername, currentUser, toParam, upsertPeer]);
+    }, [myUsername, currentUser, registerPeer, upsertPeer]);
+
+    // Resolve deep-link /messages?to=<userId or username> (also handles clicking top banner)
+    useEffect(() => {
+        if (!myUsername || !toParam) return;
+
+        let cancelled = false;
+
+        const openTarget = async () => {
+            try {
+                if (UUID_RE.test(toParam)) {
+                    const res = await axiosInstance.get(
+                        `/users/${toParam}/lean`
+                    );
+                    const lean = (res.data?.data ??
+                        res.data) as UserLeanResponse;
+                    const peer = toPeer(lean);
+                    if (peer && !cancelled) {
+                        upsertPeer(peer, true, true);
+                        setActiveUsername(peer.username);
+                    }
+                } else {
+                    const cleaned = toParam.replace(/^@+/, "");
+                    const cached = peersByKeyRef.current[cleaned.toLowerCase()];
+                    if (cached) {
+                        upsertPeer(cached, true, false);
+                        setActiveUsername(cached.username);
+                        return;
+                    }
+
+                    const res = await axiosInstance.get("/users/search", {
+                        params: { q: cleaned, limit: 5 },
+                    });
+                    const list: UserLeanResponse[] =
+                        res.data?.data ?? res.data ?? [];
+                    const exact = list.find(
+                        (u) =>
+                            u.username?.toLowerCase() === cleaned.toLowerCase()
+                    );
+                    const peer = exact
+                        ? toPeer(exact)
+                        : { username: cleaned, name: cleaned };
+                    if (peer && !cancelled) {
+                        upsertPeer(peer, true, true);
+                        setActiveUsername(peer.username);
+                    }
+                }
+            } catch {
+                toast.add({
+                    title: "Correspondent not found",
+                    description: "Could not open that Owl Post thread.",
+                    type: "error",
+                });
+            }
+        };
+
+        void openTarget();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [myUsername, toParam, upsertPeer]);
 
     // --- Debounced Correspondent Search inside Sidebar ---
     useEffect(() => {
@@ -452,18 +513,22 @@ function OwlPostContent() {
                     params: { q: trimmed, limit: 10 },
                     signal: controller.signal,
                 });
-                const list: UserLeanResponse[] = res.data?.data ?? res.data ?? [];
+                const list: UserLeanResponse[] =
+                    res.data?.data ?? res.data ?? [];
                 const filtered = list
                     .map(toPeer)
                     .filter(
                         (p): p is ChatPeer =>
-                            p!=null &&
-                            Boolean(p) &&
-                            p.username.toLowerCase() !== myUsername?.toLowerCase()
+                            p !== null &&
+                            p.username.toLowerCase() !==
+                            myUsername?.toLowerCase()
                     );
                 setSearchResults(filtered);
             } catch (err: any) {
-                if (err?.name !== "CanceledError" && err?.code !== "ERR_CANCELED") {
+                if (
+                    err?.name !== "CanceledError" &&
+                    err?.code !== "ERR_CANCELED"
+                ) {
                     setSearchResults([]);
                 }
             } finally {
@@ -482,13 +547,12 @@ function OwlPostContent() {
         async (peerUsername: string, force = false) => {
             if (!myUsername) return;
             const peerKey = peerUsername.toLowerCase();
-            if (!force && loadedHistoryPeers.has(peerKey)) return;
+            if (!force && loadedHistoryPeersRef.current.has(peerKey)) return;
 
             setHistoryLoading(true);
             setHistoryError(null);
 
             try {
-                // Backend endpoint returns one direction at a time; fetch both and merge
                 const [outRes, inRes] = await Promise.all([
                     axiosInstance.get(
                         `/messages/${encodeURIComponent(myUsername)}/${encodeURIComponent(peerUsername)}`
@@ -498,12 +562,15 @@ function OwlPostContent() {
                     ),
                 ]);
 
-                const outgoing: DirectMessage[] = outRes.data?.data ?? outRes.data ?? [];
-                const incoming: DirectMessage[] = inRes.data?.data ?? inRes.data ?? [];
+                const outgoing: DirectMessage[] =
+                    outRes.data?.data ?? outRes.data ?? [];
+                const incoming: DirectMessage[] =
+                    inRes.data?.data ?? inRes.data ?? [];
 
                 // E2EE HOOK (later): decrypt message bodies here before storing in state
                 const merged = [...outgoing, ...incoming].sort(
-                    (a, b) => toTimestampMs(a.timestamp) - toTimestampMs(b.timestamp)
+                    (a, b) =>
+                        toTimestampMs(a.timestamp) - toTimestampMs(b.timestamp)
                 );
 
                 setMessagesByPeer((prev) => {
@@ -511,17 +578,31 @@ function OwlPostContent() {
                     const seenIds = new Set(
                         merged.map((m) => m.id).filter(Boolean) as string[]
                     );
-                    // Preserve any live messages that arrived while history was loading
                     const extraLive = existing.filter(
                         (m) => (!m.id || !seenIds.has(m.id)) && !m.clientId
                     );
                     const combined = [...merged, ...extraLive].sort(
-                        (a, b) => toTimestampMs(a.timestamp) - toTimestampMs(b.timestamp)
+                        (a, b) =>
+                            toTimestampMs(a.timestamp) -
+                            toTimestampMs(b.timestamp)
                     );
                     return { ...prev, [peerKey]: combined };
                 });
 
-                setLoadedHistoryPeers((prev) => new Set(prev).add(peerKey));
+                const newest = merged[merged.length - 1];
+                if (newest) {
+                    const currentLatest =
+                        lastMessageByPeerRef.current[peerKey];
+                    if (
+                        !currentLatest ||
+                        toTimestampMs(newest.timestamp) >=
+                        toTimestampMs(currentLatest.timestamp)
+                    ) {
+                        syncLastMessage(peerUsername, newest);
+                    }
+                }
+
+                loadedHistoryPeersRef.current.add(peerKey);
             } catch (err: any) {
                 setHistoryError(
                     err?.response?.data?.message ||
@@ -531,24 +612,31 @@ function OwlPostContent() {
                 setHistoryLoading(false);
             }
         },
-        [myUsername, loadedHistoryPeers]
+        [myUsername, syncLastMessage]
     );
 
     useEffect(() => {
         if (!activeUsername) return;
-        const peerKey = activeUsername.toLowerCase();
-
-        // Clear unread badge for opened thread
-        setUnreadByPeer((prev) => {
-            if (!prev[peerKey]) return prev;
-            const next = { ...prev };
-            delete next[peerKey];
-            return next;
-        });
-
         void loadHistory(activeUsername);
         setTimeout(() => composerInputRef.current?.focus(), 0);
     }, [activeUsername, loadHistory]);
+
+    const sortedPeers = useMemo(() => {
+        return [...peers].sort((a, b) => {
+            const aKey = a.username.toLowerCase();
+            const bKey = b.username.toLowerCase();
+            const aLast =
+                lastMessageByPeer[aKey] ??
+                messagesByPeer[aKey]?.[messagesByPeer[aKey].length - 1];
+            const bLast =
+                lastMessageByPeer[bKey] ??
+                messagesByPeer[bKey]?.[messagesByPeer[bKey].length - 1];
+            return (
+                toTimestampMs(bLast?.timestamp) -
+                toTimestampMs(aLast?.timestamp)
+            );
+        });
+    }, [peers, lastMessageByPeer, messagesByPeer]);
 
     const activePeerKey = activeUsername?.toLowerCase() ?? null;
     const activeMessages = useMemo(
@@ -558,13 +646,12 @@ function OwlPostContent() {
 
     const activePeer = useMemo(
         () =>
-            peers.find(
-                (p) => p.username.toLowerCase() === activePeerKey
-            ) ??
+            peers.find((p) => p.username.toLowerCase() === activePeerKey) ??
+            (activePeerKey ? peersByKey[activePeerKey] : undefined) ??
             (activeUsername
                 ? { username: activeUsername, name: activeUsername }
                 : null),
-        [peers, activePeerKey, activeUsername]
+        [peers, peersByKey, activePeerKey, activeUsername]
     );
 
     // Auto-scroll to newest message
@@ -573,19 +660,23 @@ function OwlPostContent() {
     }, [activeMessages.length, activePeerKey]);
 
     const handleSelectPeer = (peer: ChatPeer) => {
-        upsertPeer(peer, false);
+        upsertPeer(peer, false, true);
         setActiveUsername(peer.username);
         setSearchQuery("");
         setStickerTrayOpen(false);
     };
 
-    const dispatchMessage = (content: string, messageType: MessageType = "TEXT") => {
+    const dispatchMessage = (
+        content: string,
+        messageType: MessageType = "TEXT"
+    ) => {
         if (!activeUsername || !activePeerKey) return;
 
         if (!isConnected) {
             toast.add({
                 title: "Owl Post offline",
-                description: "Waiting for connection before dispatching your note.",
+                description:
+                    "Waiting for connection before dispatching your note.",
                 type: "error",
             });
             return;
@@ -605,7 +696,7 @@ function OwlPostContent() {
         }));
 
         if (activePeer) {
-            upsertPeer(activePeer, true);
+            upsertPeer(activePeer, true, false);
         }
     };
 
@@ -629,7 +720,7 @@ function OwlPostContent() {
     }
 
     const isSearching = searchQuery.trim().length > 0;
-    const displayedRoster = isSearching ? searchResults : peers;
+    const displayedRoster = isSearching ? searchResults : sortedPeers;
 
     return (
         <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[540px] w-full max-w-5xl flex-col overflow-hidden rounded-sm border border-border bg-card text-card-foreground shadow-sm">
@@ -659,7 +750,10 @@ function OwlPostContent() {
                                 </h1>
                             </div>
 
-                            <StatusBadge status={status} onReconnect={reconnect} />
+                            <StatusBadge
+                                status={status}
+                                onReconnect={reconnect}
+                            />
                         </div>
 
                         {/* Find Correspondent Search */}
@@ -715,7 +809,9 @@ function OwlPostContent() {
                             <div className="flex flex-col items-center justify-center px-6 py-12 text-center">
                                 <Feather className="mb-2.5 size-6 text-gold/60" />
                                 <p className="font-mono text-[10px] tracking-[0.2em] text-gold uppercase">
-                                    {isSearching ? "No Match Found" : "No Threads Yet"}
+                                    {isSearching
+                                        ? "No Match Found"
+                                        : "No Threads Yet"}
                                 </p>
                                 <p className="mt-1 font-serif text-xs text-muted-foreground">
                                     {isSearching
@@ -728,7 +824,14 @@ function OwlPostContent() {
                                 const key = peer.username.toLowerCase();
                                 const isActive = activePeerKey === key;
                                 const threadMsgs = messagesByPeer[key] ?? [];
-                                const lastMsg = threadMsgs[threadMsgs.length - 1];
+                                const lastMsg =
+                                    lastMessageByPeer[key] ??
+                                    threadMsgs[threadMsgs.length - 1];
+                                const lastPreview = formatLastMessageRow(
+                                    lastMsg,
+                                    myUsername,
+                                    peer
+                                );
                                 const unread = unreadByPeer[key] ?? 0;
 
                                 return (
@@ -746,12 +849,18 @@ function OwlPostContent() {
                                             {peer.imageUrl ? (
                                                 <img
                                                     src={peer.imageUrl}
-                                                    alt={peer.name ?? peer.username}
+                                                    alt={
+                                                        peer.name ??
+                                                        peer.username
+                                                    }
                                                     className="size-full rounded-full object-cover"
                                                 />
                                             ) : (
                                                 <div className="flex size-full items-center justify-center rounded-full font-serif text-xs font-semibold text-gold">
-                                                    {getInitials(peer.name ?? peer.username)}
+                                                    {getInitials(
+                                                        peer.name ??
+                                                        peer.username
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
@@ -763,23 +872,39 @@ function OwlPostContent() {
                                                 </p>
                                                 {lastMsg?.timestamp && (
                                                     <span className="shrink-0 font-mono text-[10px] text-muted-foreground tabular-nums">
-                            {formatMessageTime(lastMsg.timestamp)}
-                          </span>
+                                                        {formatMessageTime(
+                                                            lastMsg.timestamp
+                                                        )}
+                                                    </span>
                                                 )}
                                             </div>
 
                                             <div className="mt-0.5 flex items-center justify-between gap-2">
-                                                <p className="truncate font-mono text-[11px] text-muted-foreground">
-                                                    {lastMsg
-                                                        ? lastMsg.messageType === "GIF"
-                                                            ? "[GIF]"
-                                                            : lastMsg.content
-                                                        : `@${peer.username}`}
+                                                <p
+                                                    className={`truncate font-mono text-[11px] ${
+                                                        unread > 0
+                                                            ? "font-medium text-foreground"
+                                                            : "text-muted-foreground"
+                                                    }`}
+                                                >
+                                                    {lastPreview ? (
+                                                        <>
+                                                            <span className="font-semibold text-foreground/90">
+                                                                {
+                                                                    lastPreview.senderPrefix
+                                                                }
+                                                                :
+                                                            </span>{" "}
+                                                            {lastPreview.body}
+                                                        </>
+                                                    ) : (
+                                                        `@${peer.username}`
+                                                    )}
                                                 </p>
                                                 {unread > 0 && (
-                                                    <span className="inline-flex h-4 min-w-4 shrink-0 items-center justify-center rounded-full bg-gold px-1 font-mono text-[9px] font-bold text-zinc-950 tabular-nums">
-                            {unread}
-                          </span>
+                                                    <span className="shrink-0 rounded-sm border border-gold/50 bg-gold/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-gold tabular-nums">
+                                                        ({unread})
+                                                    </span>
                                                 )}
                                             </div>
                                         </div>
@@ -808,8 +933,8 @@ function OwlPostContent() {
                                 Select a Correspondent
                             </h2>
                             <p className="mt-1.5 font-serif text-sm text-muted-foreground">
-                                Choose a thread from the ledger or search any handle to send a
-                                real-time dispatch.
+                                Choose a thread from the ledger or search any
+                                handle to send a real-time dispatch.
                             </p>
                         </div>
                     ) : (
@@ -827,26 +952,37 @@ function OwlPostContent() {
                                     </button>
 
                                     <Link
-                                        href={activePeer.id ? `/profile/${activePeer.id}` : "#"}
+                                        href={
+                                            activePeer.id
+                                                ? `/profile/${activePeer.id}`
+                                                : "#"
+                                        }
                                         className="group/peer flex min-w-0 items-center gap-3"
                                     >
                                         <div className="relative size-9 shrink-0 overflow-hidden rounded-full border border-gold/70 bg-background p-0.5">
                                             {activePeer.imageUrl ? (
                                                 <img
                                                     src={activePeer.imageUrl}
-                                                    alt={activePeer.name ?? activePeer.username}
+                                                    alt={
+                                                        activePeer.name ??
+                                                        activePeer.username
+                                                    }
                                                     className="size-full rounded-full object-cover"
                                                 />
                                             ) : (
                                                 <div className="flex size-full items-center justify-center rounded-full font-serif text-xs font-semibold text-gold">
-                                                    {getInitials(activePeer.name ?? activePeer.username)}
+                                                    {getInitials(
+                                                        activePeer.name ??
+                                                        activePeer.username
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
 
                                         <div className="min-w-0">
                                             <p className="truncate font-serif text-sm font-semibold text-foreground decoration-gold underline-offset-4 group-hover/peer:underline">
-                                                {activePeer.name ?? activePeer.username}
+                                                {activePeer.name ??
+                                                    activePeer.username}
                                             </p>
                                             <p className="truncate font-mono text-[11px] text-muted-foreground">
                                                 @{activePeer.username}
@@ -858,7 +994,12 @@ function OwlPostContent() {
                                 <div className="flex shrink-0 items-center gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => void loadHistory(activePeer.username, true)}
+                                        onClick={() =>
+                                            void loadHistory(
+                                                activePeer.username,
+                                                true
+                                            )
+                                        }
                                         disabled={historyLoading}
                                         title="Reload conversation history"
                                         className="inline-flex size-8 items-center justify-center rounded-sm text-muted-foreground transition-colors hover:bg-accent hover:text-gold disabled:opacity-50"
@@ -868,25 +1009,29 @@ function OwlPostContent() {
                                         />
                                     </button>
                                     <span
-                                        title={isConnected ? "Connected" : "Offline"}
+                                        title={
+                                            isConnected
+                                                ? "Connected"
+                                                : "Offline"
+                                        }
                                         className="hidden items-center gap-1 font-mono text-[10px] tracking-wider text-muted-foreground uppercase sm:inline-flex"
                                     >
-                    {isConnected ? (
-                        <Wifi className="size-3.5 text-emerald-400" />
-                    ) : (
-                        <WifiOff className="size-3.5 text-destructive" />
-                    )}
-                  </span>
+                                        {isConnected ? (
+                                            <Wifi className="size-3.5 text-emerald-400" />
+                                        ) : (
+                                            <WifiOff className="size-3.5 text-destructive" />
+                                        )}
+                                    </span>
                                 </div>
                             </header>
 
                             {/* Socket / History Error Banner */}
                             {(lastError || historyError) && (
                                 <div className="flex shrink-0 items-center justify-between gap-2 border-b border-destructive/30 bg-destructive/10 px-4 py-2 font-mono text-[11px] text-destructive">
-                  <span className="flex items-center gap-1.5 truncate">
-                    <AlertCircle className="size-3.5 shrink-0" />
-                      {lastError ?? historyError}
-                  </span>
+                                    <span className="flex items-center gap-1.5 truncate">
+                                        <AlertCircle className="size-3.5 shrink-0" />
+                                        {lastError ?? historyError}
+                                    </span>
                                     {lastError && (
                                         <button
                                             type="button"
@@ -901,7 +1046,8 @@ function OwlPostContent() {
 
                             {/* Scrollable Message Stream */}
                             <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
-                                {historyLoading && activeMessages.length === 0 ? (
+                                {historyLoading &&
+                                activeMessages.length === 0 ? (
                                     <div className="flex h-full items-center justify-center gap-2 font-mono text-xs text-muted-foreground">
                                         <Loader2 className="size-4 animate-spin text-gold" />
                                         <span>Retrieving past owl post...</span>
@@ -912,7 +1058,8 @@ function OwlPostContent() {
                                             Fresh Parchment
                                         </p>
                                         <p className="mt-1 max-w-xs font-serif text-sm text-muted-foreground">
-                                            No messages with @{activePeer.username} yet. Send the
+                                            No messages with @
+                                            {activePeer.username} yet. Send the
                                             first dispatch below.
                                         </p>
                                     </div>
@@ -937,31 +1084,40 @@ function OwlPostContent() {
                                                     <div className="flex items-center gap-3 py-2">
                                                         <div className="h-px flex-1 bg-border/70" />
                                                         <span className="font-mono text-[9px] tracking-[0.22em] text-muted-foreground uppercase">
-                              {formatDayDivider(msg.timestamp)}
-                            </span>
+                                                            {formatDayDivider(
+                                                                msg.timestamp
+                                                            )}
+                                                        </span>
                                                         <div className="h-px flex-1 bg-border/70" />
                                                     </div>
                                                 )}
 
                                                 <div
                                                     className={`flex flex-col ${
-                                                        mine ? "items-end" : "items-start"
+                                                        mine
+                                                            ? "items-end"
+                                                            : "items-start"
                                                     }`}
                                                 >
                                                     <div
                                                         className={`max-w-[82%] sm:max-w-[70%] ${
-                                                            msg.messageType === "STICKER"
+                                                            msg.messageType ===
+                                                            "STICKER"
                                                                 ? "px-1 py-0.5 text-4xl leading-none"
-                                                                : msg.messageType === "GIF"
+                                                                : msg.messageType ===
+                                                                "GIF"
                                                                     ? "overflow-hidden rounded-sm border border-border bg-background/70 p-1"
                                                                     : mine
                                                                         ? "rounded-sm rounded-br-none border border-gold/40 bg-primary px-3.5 py-2.5 text-sm leading-relaxed text-primary-foreground"
                                                                         : "rounded-sm rounded-bl-none border border-border bg-background/75 px-3.5 py-2.5 text-sm leading-relaxed text-foreground"
                                                         }`}
                                                     >
-                                                        {msg.messageType === "GIF" ? (
+                                                        {msg.messageType ===
+                                                        "GIF" ? (
                                                             <img
-                                                                src={msg.content}
+                                                                src={
+                                                                    msg.content
+                                                                }
                                                                 alt="Shared GIF"
                                                                 loading="lazy"
                                                                 className="max-h-60 rounded-xs object-contain"
@@ -974,8 +1130,10 @@ function OwlPostContent() {
                                                     </div>
 
                                                     <span className="mt-1 px-1 font-mono text-[10px] text-muted-foreground tabular-nums">
-                            {formatMessageTime(msg.timestamp)}
-                          </span>
+                                                        {formatMessageTime(
+                                                            msg.timestamp
+                                                        )}
+                                                    </span>
                                                 </div>
                                             </React.Fragment>
                                         );
@@ -987,16 +1145,19 @@ function OwlPostContent() {
                             {/* Quick Sticker Bar (optional toggle) */}
                             {stickerTrayOpen && (
                                 <div className="flex shrink-0 flex-wrap items-center gap-1.5 border-t border-border bg-background/60 px-4 py-2">
-                  <span className="mr-1 font-mono text-[9px] tracking-widest text-muted-foreground uppercase">
-                    Wax Seals
-                  </span>
+                                    <span className="mr-1 font-mono text-[9px] tracking-widest text-muted-foreground uppercase">
+                                        Wax Seals
+                                    </span>
                                     {QUICK_STICKERS.map((sticker) => (
                                         <button
                                             key={sticker}
                                             type="button"
                                             disabled={!isConnected}
                                             onClick={() => {
-                                                dispatchMessage(sticker, "STICKER");
+                                                dispatchMessage(
+                                                    sticker,
+                                                    "STICKER"
+                                                );
                                                 setStickerTrayOpen(false);
                                             }}
                                             className="inline-flex size-8 items-center justify-center rounded-sm border border-transparent text-lg transition-colors hover:border-gold/40 hover:bg-gold/10 disabled:opacity-40"
@@ -1015,7 +1176,9 @@ function OwlPostContent() {
                                 <div className="flex items-end gap-2">
                                     <button
                                         type="button"
-                                        onClick={() => setStickerTrayOpen((prev) => !prev)}
+                                        onClick={() =>
+                                            setStickerTrayOpen((prev) => !prev)
+                                        }
                                         aria-label="Toggle quick stickers"
                                         title="Quick stickers"
                                         className={`inline-flex size-10 shrink-0 items-center justify-center rounded-sm border transition-colors ${
@@ -1032,9 +1195,14 @@ function OwlPostContent() {
                                         rows={1}
                                         value={draft}
                                         disabled={!isConnected}
-                                        onChange={(e) => setDraft(e.target.value)}
+                                        onChange={(e) =>
+                                            setDraft(e.target.value)
+                                        }
                                         onKeyDown={(e) => {
-                                            if (e.key === "Enter" && !e.shiftKey) {
+                                            if (
+                                                e.key === "Enter" &&
+                                                !e.shiftKey
+                                            ) {
                                                 e.preventDefault();
                                                 handleSubmit();
                                             }
@@ -1053,7 +1221,9 @@ function OwlPostContent() {
                                         className="h-10 shrink-0 gap-1.5 rounded-sm px-4 font-mono text-xs font-semibold tracking-wider uppercase"
                                     >
                                         <Send className="size-3.5" />
-                                        <span className="hidden sm:inline">Send</span>
+                                        <span className="hidden sm:inline">
+                                            Send
+                                        </span>
                                     </Button>
                                 </div>
 

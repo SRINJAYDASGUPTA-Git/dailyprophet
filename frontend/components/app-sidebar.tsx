@@ -34,6 +34,8 @@ import {
     useSidebar,
 } from "@/components/ui/sidebar";
 
+import { useOwlPost } from "@/providers/OwlPostContext";
+
 const primaryNav = [
     { title: "Front Page", url: "/dashboard", icon: Newspaper },
     { title: "Explore", url: "/explore", icon: Compass },
@@ -72,6 +74,8 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
     const pathname = usePathname();
     const { isMobile, state } = useSidebar();
     const isCollapsed = state === "collapsed";
+
+    const { totalUnread } = useOwlPost();
 
     const [menuOpen, setMenuOpen] = useState(false);
     const [menuPos, setMenuPos] = useState<MenuPosition | null>(null);
@@ -205,6 +209,15 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                                     const isActive =
                                         pathname === item.url ||
                                         pathname.startsWith(`${item.url}/`);
+
+                                    const badgeValue =
+                                        item.url === "/messages" && totalUnread > 0
+                                            ? totalUnread > 99
+                                                ? "99+"
+                                                : String(totalUnread)
+                                            : item.badge;
+
+
                                     return (
                                         <SidebarMenuItem key={item.title}>
                                             <SidebarMenuButton
@@ -219,6 +232,11 @@ export function AppSidebar({ user, onLogout }: AppSidebarProps) {
                                             {item.badge && (
                                                 <SidebarMenuBadge className="bg-gold/15 font-mono text-[10px] text-gold">
                                                     {item.badge}
+                                                </SidebarMenuBadge>
+                                            )}
+                                            {badgeValue && (
+                                                <SidebarMenuBadge className="bg-gold/15 font-mono text-[10px] text-gold tabular-nums">
+                                                    {badgeValue}
                                                 </SidebarMenuBadge>
                                             )}
                                         </SidebarMenuItem>
