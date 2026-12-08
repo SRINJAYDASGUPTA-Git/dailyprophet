@@ -17,7 +17,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/messages") // Standard REST base URL for history
 @RequiredArgsConstructor
-public class ChatController {
+public class addeChatController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final DirectMessageRepository messageRepository;
@@ -42,5 +42,10 @@ public class ChatController {
     @GetMapping("/{sender}/{recipient}")
     public List<DirectMessage> getChatHistory(@PathVariable String sender, @PathVariable String recipient) {
         return messageRepository.findBySenderUsernameAndRecipientUsernameOrderByTimestampAsc(sender, recipient);
+    }
+
+    @GetMapping("/conversations/{username}")
+    public List<DirectMessage> getLatestConversations(@PathVariable String username) {
+        return messageRepository.findLatestMessagePerConversation(username);
     }
 }
