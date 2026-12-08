@@ -69,7 +69,7 @@ export function LoginForm({ className, ...props }: LoginFormProps) {
         <form
             data-testid="login-form"
             onSubmit={handleSubmit}
-            className={cn("flex flex-col gap-6", className)}
+            className={cn("flex flex-1 flex-col gap-6", className)}
             {...props}
         >
             <FieldGroup>

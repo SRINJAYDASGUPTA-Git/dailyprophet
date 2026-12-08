@@ -16,6 +16,7 @@ import {
 
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useUser } from "@/providers/UserContext";
+import {LegalFooter} from "@/components/legal-footer";
 
 const highlights = [
   {
@@ -46,11 +47,10 @@ export default function LandingPage() {
   const [previewLiked, setPreviewLiked] = useState(true);
   const [previewSaved, setPreviewSaved] = useState(false);
   const [editionDate, setEditionDate] = useState("DAILY EDITION");
-  const [year, setYear] = useState(2026);
+
 
   useEffect(() => {
     const now = new Date();
-    setYear(now.getFullYear());
     setEditionDate(
         new Intl.DateTimeFormat("en-IN", {
           weekday: "short",
@@ -74,7 +74,7 @@ export default function LandingPage() {
   }
 
   return (
-      <div className="flex min-h-svh flex-col bg-background text-foreground">
+      <div className="flex flex-1 flex-col bg-background text-foreground">
         {/* Top Masthead Bar */}
         <header className="sticky top-0 z-20 border-b border-border bg-background/85 backdrop-blur">
           <div className="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
@@ -279,14 +279,7 @@ export default function LandingPage() {
             </div>
           </section>
         </main>
-
-        {/* Colophon Footer */}
-        <footer className="border-t border-border py-5">
-          <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 font-mono text-[11px] tracking-wider text-muted-foreground sm:px-6">
-            <span>© {year} THE DAILY PROPHET</span>
-            <span className="uppercase">Private Wizarding Social Press</span>
-          </div>
-        </footer>
+        <LegalFooter />
       </div>
   );
 }

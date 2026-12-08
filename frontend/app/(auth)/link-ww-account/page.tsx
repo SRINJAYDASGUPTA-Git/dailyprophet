@@ -658,6 +658,12 @@ export default function LinkHarryPotterProfilePage() {
                     </div>
                 )}
             </div>
+
+            <p className="mt-4 text-center text-[11px] leading-relaxed text-muted-foreground">
+                Unofficial fan project—not affiliated with harrypotter.com, Warner Bros., or
+                J.K. Rowling. We never ask for your password and only read publicly visible
+                profile details to verify ownership.
+            </p>
         </div>
     );
 }

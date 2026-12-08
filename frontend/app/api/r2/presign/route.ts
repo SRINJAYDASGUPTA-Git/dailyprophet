@@ -98,7 +98,7 @@ export async function POST(req: NextRequest) {
         );
     }
 
-    const key = `posts/${userId}/${crypto.randomUUID()}.${ext}`;
+    const key = `${folder}/${userId}/${crypto.randomUUID()}.${ext}`;
 
     const command = new PutObjectCommand({
         Bucket: process.env.R2_BUCKET_NAME!,

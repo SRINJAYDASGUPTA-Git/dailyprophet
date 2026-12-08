@@ -43,14 +43,8 @@ export function AuthSplitShell({
                                    description = "The Wizarding World's beguiling broadsheet—reimagined as a quiet, editorial social press for dispatches, clippings, and correspondence.",
                                    cardMaxWidth = "max-w-sm",
                                }: AuthSplitShellProps) {
-    const [year, setYear] = React.useState(2026);
-
-    React.useEffect(() => {
-        setYear(new Date().getFullYear());
-    }, []);
-
     return (
-        <div className="grid min-h-svh w-full lg:grid-cols-2">
+        <div className="grid flex-1 w-full lg:grid-cols-2">
             {/* Left: Editorial Masthead Panel (Desktop) */}
             <aside className="relative hidden flex-col justify-between border-r border-border bg-sidebar p-10 lg:flex xl:p-14">
                 <div className="flex items-center gap-3.5">
@@ -74,7 +68,7 @@ export function AuthSplitShell({
                     </div>
                 </div>
 
-                <div className="mx-auto my-12 w-full max-w-md space-y-8">
+                <div className="mx-auto my-8 w-full max-w-md space-y-6">
                     <div className="space-y-4">
                         <div className="flex items-center gap-2 font-mono text-[11px] tracking-[0.2em] text-gold uppercase">
                             <span className="h-px w-6 bg-gold/70" />
@@ -119,15 +113,10 @@ export function AuthSplitShell({
                         ))}
                     </div>
                 </div>
-
-                <div className="flex items-center justify-between border-t border-border pt-5 font-mono text-[11px] tracking-wider text-muted-foreground">
-                    <span>© {year} THE DAILY PROPHET</span>
-                    <span className="uppercase">Edition No. 01</span>
-                </div>
             </aside>
 
             {/* Right: Form Desk */}
-            <main className="flex flex-col items-center justify-center bg-background px-6 py-16 lg:px-12">
+            <main className="flex flex-col items-center justify-center bg-background px-6 py-10 lg:px-12">
                 <div className={cn("w-full", cardMaxWidth)}>
                     {/* Compact Mobile Masthead */}
                     <div className="mb-8 flex flex-col items-center gap-3 text-center lg:hidden">

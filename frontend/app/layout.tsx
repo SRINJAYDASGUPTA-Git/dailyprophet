@@ -1,8 +1,8 @@
-import type { Metadata } from "next";
-import { Cinzel, Newsreader, Inter, JetBrains_Mono } from "next/font/google";
+import type {Metadata} from "next";
+import {Cinzel, Inter, JetBrains_Mono, Newsreader} from "next/font/google";
 import "./globals.css";
-import { UserProvider } from "@/providers/UserContext";
-import { Toaster } from "@/components/ui/toast";
+import {UserProvider} from "@/providers/UserContext";
+import {Toaster} from "@/components/ui/toast";
 
 const cinzel = Cinzel({
     variable: "--font-cinzel",
@@ -34,7 +34,8 @@ export const metadata: Metadata = {
         default: "The Daily Prophet",
         template: "%s | The Daily Prophet",
     },
-    description: "The Wizarding World's beguiling broadsheet and social dispatch.",
+    description:
+        "An unofficial, non-commercial Harry Potter fan broadsheet and social dispatch project.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -61,7 +62,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     `,
                 }}
             />
-            <title>The Dailyprophet</title>
+            {/*<title>The Dailyprophet</title>*/}
         </head>
         <body className="min-h-full flex flex-col font-sans">
         <UserProvider>

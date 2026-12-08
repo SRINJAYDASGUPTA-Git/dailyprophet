@@ -1,6 +1,7 @@
 "use client";
 
-import React, {useEffect} from "react";
+import React, { useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
     SidebarInset,
     SidebarProvider,
@@ -8,9 +9,9 @@ import {
 } from "@/components/ui/sidebar";
 import { AppSidebar } from "@/components/app-sidebar";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { LegalFooter } from "@/components/legal-footer";
 import { useUser } from "@/providers/UserContext";
-import {useRouter} from "next/navigation";
-import {getHouseTheme} from "@/lib/house-theme";
+import { getHouseTheme } from "@/lib/house-theme";
 
 export default function RootAppLayout({
                                           children,
@@ -42,7 +43,7 @@ export default function RootAppLayout({
         >
             <AppSidebar user={user} />
 
-            <SidebarInset className="relative isolate min-h-svh bg-background text-foreground">
+            <SidebarInset className="relative isolate flex min-h-svh flex-col bg-background text-foreground">
                 {/* Full-viewport fixed House texture */}
                 {houseTheme && (
                     <div
@@ -67,16 +68,18 @@ export default function RootAppLayout({
                         <SidebarTrigger className="hidden text-foreground hover:bg-accent md:inline-flex" />
                         <div className="hidden h-4 w-px bg-border md:block" />
                         <span className="font-mono text-[11px] tracking-widest text-muted-foreground uppercase">
-        Daily Prophet · Edition
-      </span>
+              Daily Prophet · Edition
+            </span>
                     </div>
 
                     <ThemeToggle />
                 </header>
 
-                <main className="relative z-10 flex-1 px-4 pt-4 pb-24 md:px-6 md:py-6">
+                <main className="relative z-10 flex-1 px-4 pt-4 pb-8 md:px-6 md:py-6">
                     {children}
                 </main>
+
+                <LegalFooter className="bg-background/65 pb-20 md:pb-4" />
             </SidebarInset>
         </SidebarProvider>
     );

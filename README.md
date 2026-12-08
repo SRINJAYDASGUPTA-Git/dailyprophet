@@ -1,4 +1,6 @@
-# Wizarding World Full-Stack Application 🪄
+# The Daily Prophet — Unofficial Wizarding World Fan Project 🪄
+
+> **Unofficial, non-commercial fan project** created for educational and portfolio purposes. Not affiliated with or endorsed by Warner Bros. Entertainment Inc., J.K. Rowling, or Wizarding World Digital.
 
 An interactive full-stack application built with a **Spring Boot** REST backend and a modern web **frontend**. The project features domain-driven data management for magical entities including Hogwarts Houses, Wand configurations, and Patronus charms.
 
@@ -104,6 +106,16 @@ The backend manages core entities including:
 
 ---
 
+## ⚖️ Disclaimer & Intellectual Property Notice
+
+This application is an unofficial, non-commercial fan project built strictly for educational and portfolio purposes. It is not affiliated with, endorsed by, sponsored by, or officially connected to Warner Bros. Entertainment Inc., J.K. Rowling, Wizarding World Digital, Pottermore, or any of their subsidiaries or affiliates.
+
+*Harry Potter*, *Wizarding World*, *The Daily Prophet*, Hogwarts Houses (*Gryffindor*, *Hufflepuff*, *Ravenclaw*, *Slytherin*), *Patronus*, and all related characters, names, artwork, and indicia are trademarks of and © Warner Bros. Entertainment Inc. Publishing rights © J.K. Rowling. All third-party trademarks, names, and referenced media belong strictly to their respective owners.
+
+Profile linking accesses only publicly visible profile pages voluntarily supplied and verified by the user; no harrypotter.com login credentials or private account data are collected or stored. Dummy development data uses open-licensed placeholder avatars from DiceBear and stock photography from Unsplash.
+
+If you are a rights holder and have any concerns regarding content or references in this repository, please contact `dasguptasrinjay2004@gmail.com` and it will be addressed promptly.
+
 ## 📄 License
 
-This project is open-source and available under the [MIT License](LICENSE).
+The original source code in this repository is open-source under the [MIT License](LICENSE). This license applies strictly to original code written by the project authors and does not grant rights to any third-party trademarks, characters, lore, or external artwork referenced by the project.
