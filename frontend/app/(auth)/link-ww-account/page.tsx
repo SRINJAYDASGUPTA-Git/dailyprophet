@@ -227,6 +227,10 @@ export default function LinkHarryPotterProfilePage() {
         setTimeout(() => setCopied(false), 2000);
     }
 
+    async function handleSkip(){
+
+    }
+
     async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
         event.preventDefault();
         setErrorMessage(null);
@@ -548,11 +552,22 @@ export default function LinkHarryPotterProfilePage() {
                                 <QuestionnaireError />
                             </QuestionnaireItem>
 
-                            <QuestionnaireActions className="mt-6 border-t border-border pt-5">
+                            <QuestionnaireActions className="mt-6 flex flex-row items-center gap-2 border-t border-border pt-5">
                                 <QuestionnairePrevious
                                     disabled={isLoadingProfile || isVerifying}
                                     className="rounded-sm font-mono text-xs tracking-wider uppercase"
                                 />
+
+                                <Button
+                                    type="button"
+                                    // variant="ghost"
+                                    variant={"outline"}
+                                    disabled={isLoadingProfile || isVerifying}
+                                    onClick={() => router.push("/dashboard")}
+                                    className="mr-auto w-fit shrink-0 justify-self-start rounded-sm px-3 font-mono text-xs tracking-wider text-muted-foreground uppercase hover:text-gold"
+                                >
+                                    Skip for now
+                                </Button>
 
                                 <QuestionnaireNext
                                     disabled={isLoadingProfile}
@@ -587,6 +602,58 @@ export default function LinkHarryPotterProfilePage() {
                                     )}
                                 </QuestionnaireSubmit>
                             </QuestionnaireActions>
+                            {/*<QuestionnaireActions className="mt-6 border-t border-border pt-5">*/}
+                            {/*    <QuestionnairePrevious*/}
+                            {/*        disabled={isLoadingProfile || isVerifying}*/}
+                            {/*        className="rounded-sm font-mono text-xs tracking-wider uppercase"*/}
+                            {/*    />*/}
+
+                            {/*    <QuestionnaireNext*/}
+                            {/*        disabled={isLoadingProfile}*/}
+                            {/*        className="rounded-sm font-mono text-xs font-semibold tracking-wider uppercase"*/}
+                            {/*    >*/}
+                            {/*        {isLoadingProfile ? (*/}
+                            {/*            <>*/}
+                            {/*                <Loader2 className="mr-2 size-3.5 animate-spin" />*/}
+                            {/*                Fetching Profile...*/}
+                            {/*            </>*/}
+                            {/*        ) : (*/}
+                            {/*            "Continue"*/}
+                            {/*        )}*/}
+                            {/*    </QuestionnaireNext>*/}
+
+                            {/*    <Button*/}
+                            {/*        type="button"*/}
+                            {/*        onClick={*/}
+                            {/*            () => {*/}
+
+                            {/*                router.push("/dashboard")*/}
+                            {/*            }*/}
+                            {/*        }*/}
+                            {/*        className="h-10 rounded-sm font-mono text-xs font-semibold tracking-[0.16em] uppercase"*/}
+                            {/*    >*/}
+                            {/*        Skip for Now*/}
+                            {/*    </Button>*/}
+
+                            {/*    <QuestionnaireSubmit*/}
+                            {/*        disabled={isVerifying}*/}
+                            {/*        className="rounded-sm font-mono text-xs font-semibold tracking-wider uppercase"*/}
+                            {/*    >*/}
+                            {/*        {isVerifying ? (*/}
+                            {/*            <>*/}
+                            {/*                <Loader2 className="mr-2 size-3.5 animate-spin" />*/}
+                            {/*                Verifying...*/}
+                            {/*            </>*/}
+                            {/*        ) : attemptCount > 1 ? (*/}
+                            {/*            <>*/}
+                            {/*                <RefreshCw className="mr-2 size-3.5" />*/}
+                            {/*                Retry Verification*/}
+                            {/*            </>*/}
+                            {/*        ) : (*/}
+                            {/*            "Verify & Link Profile"*/}
+                            {/*        )}*/}
+                            {/*    </QuestionnaireSubmit>*/}
+                            {/*</QuestionnaireActions>*/}
                         </Questionnaire>
                     </div>
                 )}
