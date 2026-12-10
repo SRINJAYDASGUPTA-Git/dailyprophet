@@ -242,6 +242,84 @@
   --sidebar-border: rgba(31, 78, 163, 0.15);
   --sidebar-ring: #1f4ea3;
 }
+.wand-canvas {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1 / 1;
+  background-image: var(--wand-base);
+  background-position: center;
+  background-size: contain;
+  background-repeat: no-repeat;
+  filter: brightness(var(--wand-brightness, 1));
+  transition: filter 0.25s ease;
+}
+
+.wand-canvas::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background-color: var(--wand-tint);
+  mix-blend-mode: var(--wand-blend, color);
+  opacity: var(--wand-opacity, 1);
+
+  -webkit-mask-image: var(--wand-mask);
+  mask-image: var(--wand-mask);
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+
+  pointer-events: none;
+  transition: background-color 0.25s ease, opacity 0.25s ease;
+}
+
+/* Expecto Patronum Ethereal Shader */
+.patronus-spirit {
+  color: #e0f4ff;
+  filter:
+          drop-shadow(0 0 3px rgba(255, 255, 255, 0.95))
+          drop-shadow(0 0 10px rgba(125, 211, 252, 0.75))
+          drop-shadow(0 0 22px rgba(56, 189, 248, 0.45));
+  animation: patronus-breathe 3.8s ease-in-out infinite alternate;
+}
+
+.light .patronus-spirit {
+  color: #1d4ed8;
+  filter:
+          drop-shadow(0 0 4px rgba(59, 130, 246, 0.45))
+          drop-shadow(0 0 12px rgba(14, 165, 233, 0.3));
+}
+
+.patronus-mist {
+  background: radial-gradient(
+          circle at 50% 48%,
+          rgba(186, 230, 253, 0.24) 0%,
+          rgba(56, 189, 248, 0.09) 48%,
+          transparent 74%
+  );
+}
+
+.light .patronus-mist {
+  background: radial-gradient(
+          circle at 50% 48%,
+          rgba(59, 130, 246, 0.16) 0%,
+          rgba(14, 165, 233, 0.06) 50%,
+          transparent 74%
+  );
+}
+
+@keyframes patronus-breathe {
+  0% {
+    transform: scale(0.97);
+    opacity: 0.84;
+  }
+  100% {
+    transform: scale(1.03);
+    opacity: 1;
+  }
+}
 
 @layer base {
   * {

@@ -43,4 +43,9 @@ public class ChatController {
     public List<DirectMessage> getChatHistory(@PathVariable String sender, @PathVariable String recipient) {
         return messageRepository.findBySenderUsernameAndRecipientUsernameOrderByTimestampAsc(sender, recipient);
     }
+
+    @GetMapping("/conversations/{username}")
+    public List<DirectMessage> getLatestConversations(@PathVariable String username) {
+        return messageRepository.findLatestMessagePerConversation(username);
+    }
 }

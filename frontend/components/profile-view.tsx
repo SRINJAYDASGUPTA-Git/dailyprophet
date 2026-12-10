@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {useRouter} from "next/navigation";
 import {
     AlertCircle,
     Archive,
@@ -14,7 +14,6 @@ import {
     Search,
     Settings,
     Shield,
-    Sparkles,
     UserCheck,
     UserMinus,
     UserPlus,
@@ -24,17 +23,14 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "@/utils/axiosInstance";
-import { useUser } from "@/providers/UserContext";
-import { DispatchPost } from "@/components/dispatch-post";
-import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
-import type {
-    PageResponse,
-    PostResponse,
-    UserFullResponse,
-    UserLeanResponse,
-} from "@/types";
-import { getHouseTheme } from "@/lib/house-theme";
+import {useUser} from "@/providers/UserContext";
+import {DispatchPost} from "@/components/dispatch-post";
+import {WandPreview} from "@/components/WandPreview";
+import {Button} from "@/components/ui/button";
+import {toast} from "@/components/ui/toast";
+import type {PageResponse, PostResponse, UserFullResponse, UserLeanResponse,} from "@/types";
+import {getHouseTheme} from "@/lib/house-theme";
+import {PatronusEmblem} from "@/components/patronus-emblem";
 
 interface ProfileViewProps {
     mode: "me" | "user";
@@ -45,8 +41,6 @@ type ProfileTab = "dispatches" | "archived";
 type ConnectionsTab = "followers" | "following";
 
 const PAGE_SIZE = 10;
-const WAND_BG_URL =
-    "https://www.harrypotter.com/_next/static/media/default-wand-bg.1i9wjs2640tml.webp";
 
 // --- Helpers ---
 
@@ -58,6 +52,16 @@ function getInitials(name?: string): string {
         .slice(0, 2)
         .map((p) => p[0]?.toUpperCase())
         .join("");
+}
+
+function extractWandHandle(wand?: { wandKey?: string | null; handle?: string | null } | null): string | undefined {
+    if (!wand) return undefined;
+    if (wand.handle) return wand.handle;
+    if (!wand.wandKey) return undefined;
+
+    const parts = wand.wandKey.split("-");
+    const lastPart = parts[parts.length - 1];
+    return lastPart?.split("_")[0];
 }
 
 function extractIds(list: unknown): string[] {
@@ -252,10 +256,8 @@ function ConnectionsModal({
     const [busyAction, setBusyAction] = useState<
         Record<string, "follow" | "remove" | undefined>
     >({});
-    // Keep a stable list snapshot per tab so accidental unfollows don't jump rows immediately
     const [displayedIds, setDisplayedIds] = useState<string[]>([]);
 
-    // Snapshot displayed IDs whenever the modal opens or tab switches
     useEffect(() => {
         if (!open) return;
         setSearch("");
@@ -263,14 +265,12 @@ function ConnectionsModal({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [open, activeTab]);
 
-    // If a follower is removed, prune it from displayedIds right away
     useEffect(() => {
         if (!open || activeTab !== "followers") return;
         const currentSet = new Set(followerIds);
         setDisplayedIds((prev) => prev.filter((id) => currentSet.has(id)));
     }, [open, activeTab, followerIds]);
 
-    // Hydrate displayed user IDs via GET /users/{userId}/lean
     useEffect(() => {
         if (!open || displayedIds.length === 0) return;
 
@@ -288,7 +288,6 @@ function ConnectionsModal({
         };
     }, [open, displayedIds, leanUsersById, onHydrateUsers]);
 
-    // Escape key & body scroll lock
     useEffect(() => {
         if (!open) return;
 
@@ -517,7 +516,6 @@ function ConnectionsModal({
 
                                     {!isSelf && (
                                         <div className="flex shrink-0 items-center gap-1.5">
-                                            {/* Follow / Follow back / Following */}
                                             <button
                                                 type="button"
                                                 disabled={Boolean(rowBusy)}
@@ -549,7 +547,6 @@ function ConnectionsModal({
                                                 )}
                                             </button>
 
-                                            {/* Remove Follower (own profile Readers tab only) */}
                                             {isOwnProfile && activeTab === "followers" && (
                                                 <button
                                                     type="button"
@@ -600,11 +597,9 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
     const [loadingMore, setLoadingMore] = useState(false);
     const [postsError, setPostsError] = useState<string | null>(null);
 
-    // Viewed profile's connection IDs
     const [profileFollowerIds, setProfileFollowerIds] = useState<string[]>([]);
     const [profileFollowingIds, setProfileFollowingIds] = useState<string[]>([]);
 
-    // Logged-in user's own follow sets (for "Follow back" / "Following" states inside modal)
     const [myFollowingIds, setMyFollowingIds] = useState<Set<string>>(
         () => new Set(extractIds((currentUser as any)?.following))
     );
@@ -615,7 +610,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
     const [isFollowing, setIsFollowing] = useState(false);
     const [followBusy, setFollowBusy] = useState(false);
 
-    // Modal & /users/{userId}/lean cache
     const [connectionsModalOpen, setConnectionsModalOpen] = useState(false);
     const [connectionsModalTab, setConnectionsModalTab] =
         useState<ConnectionsTab>("followers");
@@ -628,7 +622,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         null
     );
 
-    // Keep logged-in user's follow sets synced with UserContext
     useEffect(() => {
         if (!currentUser) return;
         const ctxFollowing = extractIds((currentUser as any)?.following);
@@ -652,14 +645,12 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         }
     }, [currentUser]);
 
-    // Redirect /profile/[own-id] -> /profile
     useEffect(() => {
         if (mode === "user" && currentUser?.id && userId === currentUser.id) {
             router.replace("/profile");
         }
     }, [mode, currentUser?.id, userId, router]);
 
-    // Hydrate user details using GET /users/{userId}/lean
     const hydrateLeanUsers = useCallback(async (ids: string[]) => {
         const toFetch = Array.from(new Set(ids)).filter(
             (id) => Boolean(id) && !inFlightLeanIdsRef.current.has(id)
@@ -690,7 +681,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         }
     }, []);
 
-    // Fetch profile dossier
     const fetchProfile = useCallback(async () => {
         if (mode === "user" && !userId) return;
 
@@ -733,7 +723,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         void fetchProfile();
     }, [fetchProfile]);
 
-    // Fetch posts for active tab
     const fetchPosts = useCallback(
         async (targetPage: number, append: boolean) => {
             if (mode === "user" && !userId) return;
@@ -797,7 +786,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         void fetchPosts(0, false);
     }, [fetchPosts]);
 
-    // Follow any user via POST /users/follow/{userId}
     const followUserById = useCallback(
         async (targetId: string) => {
             setMyFollowingIds((prev) => new Set(prev).add(targetId));
@@ -844,7 +832,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         [isOwnProfile, profile?.id, currentUser?.id]
     );
 
-    // Unfollow any user via DELETE /users/unfollow/{userId}
     const unfollowUserById = useCallback(
         async (targetId: string) => {
             setMyFollowingIds((prev) => {
@@ -889,7 +876,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         [isOwnProfile, profile?.id, currentUser?.id]
     );
 
-    // Remove a follower via DELETE /users/follower/{userId}
     const removeFollowerById = useCallback(async (targetId: string) => {
         setProfileFollowerIds((prev) => prev.filter((id) => id !== targetId));
         setMyFollowerIds((prev) => {
@@ -918,7 +904,6 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
         }
     }, []);
 
-    // Profile header Follow / Unfollow button
     const handleToggleFollow = async () => {
         if (!profile?.id || followBusy) return;
         setFollowBusy(true);
@@ -941,6 +926,7 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
     const house = profile?.house;
     const patronus = profile?.patronus;
     const wand = profile?.wand;
+    const wandHandle = extractWandHandle(wand);
     const hasWizardingIdentity = Boolean(house || patronus || wand);
     const houseAccent = getHouseAccent(house?.name);
 
@@ -1088,7 +1074,7 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                                     </div>
                                 </div>
 
-                                {/* Action Controls (kept side-by-side) */}
+                                {/* Action Controls */}
                                 <div className="flex shrink-0 items-center gap-2">
                                     {isOwnProfile ? (
                                         <>
@@ -1143,9 +1129,9 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
 
                             {/* Bio */}
                             {profile.bio && (
-                              <p className="mt-5 border-l-2 border-gold/70 pl-3.5 font-serif text-[15px] leading-relaxed text-card-foreground/90">
-                                {profile.bio}
-                              </p>
+                                <p className="mt-5 border-l-2 border-gold/70 pl-3.5 font-serif text-[15px] leading-relaxed text-card-foreground/90">
+                                    {profile.bio}
+                                </p>
                             )}
 
                             {/* Wizarding World Registry Plates (with Artwork) */}
@@ -1197,13 +1183,9 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                                         {/* Patronus Plate */}
                                         <div className="flex items-center gap-4 rounded-sm border border-border bg-background/50 p-4">
                                             <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/45 bg-zinc-950 p-1 shadow-inner">
-                                                <ArtifactImage
-                                                    src={patronus?.imageUrl}
-                                                    alt={patronus?.name ?? "Patronus"}
-                                                    className="size-full rounded-full object-cover"
-                                                    fallback={
-                                                        <Sparkles className="size-6 text-gold/80" />
-                                                    }
+                                                <PatronusEmblem
+                                                    name={patronus?.name}
+                                                    size="md"
                                                 />
                                             </div>
                                             <div className="min-w-0">
@@ -1234,7 +1216,7 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                                             </div>
 
                                             <div className="grid sm:grid-cols-[220px_1fr]">
-                                                {/* Stacked Ollivanders Shelf Display */}
+                                                {/* Ollivanders Shelf Display (Direct WandPreview, No External Box) */}
                                                 <div className="group/wand relative flex h-48 items-center justify-center overflow-hidden border-b border-border/70 sm:h-auto sm:min-h-48 sm:border-r sm:border-b-0">
                                                     {/* Two-tone warm walnut shelf backdrop */}
                                                     <div
@@ -1251,23 +1233,12 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                                                         className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,transparent_38%,rgba(10,8,7,0.58)_100%)]"
                                                     />
 
-                                                    {/* Centered Layered Composition */}
+                                                    {/* Centered WandPreview */}
                                                     <div className="relative z-10 flex size-40 items-center justify-center">
-                                                        <img
-                                                            src={WAND_BG_URL}
-                                                            alt=""
-                                                            aria-hidden="true"
-                                                            loading="lazy"
-                                                            className="pointer-events-none absolute inset-0 size-full scale-95 object-contain drop-shadow-[0_10px_16px_rgba(0,0,0,0.55)]"
-                                                        />
-
-                                                        <ArtifactImage
-                                                            src={wand.imageUrl}
-                                                            alt={`${wand.wood ?? ""} wand with ${wand.core ?? ""} core`.trim()}
-                                                            className="relative z-10 size-full scale-105 object-contain drop-shadow-[0_6px_12px_rgba(0,0,0,0.75)] transition-transform duration-300 group-hover/wand:scale-110"
-                                                            fallback={
-                                                                <Wand2 className="relative z-10 size-10 text-gold/80" />
-                                                            }
+                                                        <WandPreview
+                                                            wood={wand.wood}
+                                                            handle={wandHandle}
+                                                            className="size-full scale-105 drop-shadow-[0_10px_16px_rgba(0,0,0,0.75)] transition-transform duration-300 group-hover/wand:scale-110"
                                                         />
                                                     </div>
                                                 </div>
@@ -1315,7 +1286,7 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                                 </div>
                             ) : null}
 
-                            {/* Ledger Stats Strip (Readers & Following open modal) */}
+                            {/* Ledger Stats Strip */}
                             <div className="mt-6 flex flex-wrap items-center gap-6 border-t border-border pt-4 font-mono text-xs">
                                 <div>
                                     <span className="font-semibold text-foreground tabular-nums">
