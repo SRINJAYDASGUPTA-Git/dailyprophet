@@ -1,8 +1,6 @@
 services:
   dailyprophet-backend:
-    build:
-      context: .
-      dockerfile: Dockerfile
+    image: srinjay2004/dailyprophet:latest
     container_name: dailyprophet-backend
     ports:
       - "8081:8081"

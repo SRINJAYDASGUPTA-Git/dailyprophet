@@ -17,7 +17,7 @@ import java.util.List;
 @RestController
 @RequestMapping("/api/v1/messages") // Standard REST base URL for history
 @RequiredArgsConstructor
-public class addeChatController {
+public class ChatController {
 
     private final SimpMessagingTemplate messagingTemplate;
     private final DirectMessageRepository messageRepository;
