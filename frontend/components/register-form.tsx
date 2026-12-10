@@ -394,6 +394,19 @@ export function RegisterForm({ className, ...props }: RegisterFormProps) {
                     </div>
                 )}
 
+                <p className="text-center font-sans text-[11px] leading-relaxed text-muted-foreground">
+                    By subscribing, you acknowledge that this is an unofficial fan project and
+                    agree to our{" "}
+                    <Link href="/terms" className="text-gold underline underline-offset-4">
+                        Terms &amp; Conditions
+                    </Link>{" "}
+                    and{" "}
+                    <Link href="/privacy" className="text-gold underline underline-offset-4">
+                        Privacy Policy
+                    </Link>
+                    .
+                </p>
+
                 <Button
                     data-testid="register-submit"
                     type="submit"

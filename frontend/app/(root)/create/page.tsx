@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, {useEffect, useRef, useState} from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {useRouter} from "next/navigation";
 import {
     AlertCircle,
     ArrowLeft,
@@ -19,10 +19,10 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "@/utils/axiosInstance";
-import { uploadMediaToR2 } from "@/lib/r2-upload";
-import { useUser } from "@/providers/UserContext";
-import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
+import {uploadMediaToR2} from "@/lib/r2-upload";
+import {useUser} from "@/providers/UserContext";
+import {Button} from "@/components/ui/button";
+import {toast} from "@/components/ui/toast";
 
 const MAX_CAPTION_LENGTH = 5000;
 const MAX_MEDIA_FILES = 6;
