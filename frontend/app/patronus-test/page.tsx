@@ -16,32 +16,28 @@ const ALL_ICON_KEYS = Object.keys(PATRONUS_CATEGORY_LABELS) as PatronusIconKey[]
 
 export default function PatronusTestPage() {
     const [query, setQuery] = React.useState("");
-    const [filter, setFilter] = React.useState<"all" | "svg" | "medallion">("all");
     const [selectedName, setSelectedName] = React.useState<string>("Stag");
     const [forceMedallion, setForceMedallion] = React.useState(false);
 
-    const countsByKey = React.useMemo(() => {
+    const { countsByKey, svgCount, medallionCount } = React.useMemo(() => {
         const counts = {} as Record<PatronusIconKey, number>;
         for (const key of ALL_ICON_KEYS) counts[key] = 0;
-        for (const key of Object.values(PATRONUS_CATEGORY_MAP)) {
-            counts[key] = (counts[key] ?? 0) + 1;
-        }
-        return counts;
-    }, []);
 
-    const filteredPatronuses = React.useMemo(() => {
-        const q = query.trim().toLowerCase();
-        return ALL_PATRONUS_NAMES.filter((name) => {
-            const iconKey = getPatronusIconKey(name);
-            if (filter === "svg" && !iconKey) return false;
-            if (filter === "medallion" && iconKey) return false;
-            if (!q) return true;
-            return (
-                name.toLowerCase().includes(q) ||
-                (iconKey && iconKey.toLowerCase().includes(q))
-            );
-        });
-    }, [query, filter]);
+        let mapped = 0;
+        for (const name of ALL_PATRONUS_NAMES) {
+            const key = getPatronusIconKey(name);
+            if (key) {
+                counts[key] = (counts[key] ?? 0) + 1;
+                mapped++;
+            }
+        }
+
+        return {
+            countsByKey: counts,
+            svgCount: mapped,
+            medallionCount: ALL_PATRONUS_NAMES.length - mapped,
+        };
+    }, []);
 
     const selectedKey = getPatronusIconKey(selectedName);
 
@@ -54,7 +50,8 @@ export default function PatronusTestPage() {
                             Patronus Emblem Sandbox
                         </p>
                         <p className="font-mono text-[10px] tracking-widest text-muted-foreground uppercase">
-                            16 SVG Silhouettes · 19 Spirit Medallions · 142 Total
+                            {ALL_ICON_KEYS.length} SVG Silhouettes · {medallionCount} Spirit
+                            Medallions · {ALL_PATRONUS_NAMES.length} Total
                         </p>
                     </div>
                     <ThemeToggle />
@@ -82,9 +79,9 @@ export default function PatronusTestPage() {
                                     {selectedName}
                                 </h1>
                                 <p className="font-serif text-sm text-muted-foreground">
-                                    {selectedKey
+                                    {selectedKey && !forceMedallion
                                         ? PATRONUS_CATEGORY_LABELS[selectedKey]
-                                        : "Rare Arcane Apparition (No Silhouette Needed)"}
+                                        : "Rare Arcane Apparition (Medallion Fallback)"}
                                 </p>
                             </div>
                         </div>
@@ -101,14 +98,14 @@ export default function PatronusTestPage() {
                     </div>
                 </section>
 
-                {/* Section 1: All 16 Base SVG Silhouettes */}
+                {/* Section 1: Base Vector Silhouettes */}
                 <section className="space-y-4">
                     <div className="flex items-baseline justify-between border-b border-border pb-2">
                         <h2 className="font-display text-lg font-semibold tracking-wide">
-                            16 Base Vector Silhouettes
+                            {ALL_ICON_KEYS.length} Base Vector Silhouettes
                         </h2>
                         <span className="font-mono text-xs text-muted-foreground">
-              Covers 123 / 142 Patronuses
+              Covers {svgCount} / {ALL_PATRONUS_NAMES.length} Patronuses
             </span>
                     </div>
 
@@ -134,7 +131,8 @@ export default function PatronusTestPage() {
                     {key}
                   </span>
                                     <span className="font-mono text-[10px] text-muted-foreground">
-                    {countsByKey[key]} forms
+                    {countsByKey[key]}{" "}
+                                        {countsByKey[key] === 1 ? "form" : "forms"}
                   </span>
                                 </button>
                             );
@@ -142,11 +140,11 @@ export default function PatronusTestPage() {
                     </div>
                 </section>
 
-                {/* Section 2: Full 142 Patronus Directory */}
+                {/* Section 2: Full Patronus Directory */}
                 <section className="space-y-4">
                     <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border pb-3">
                         <h2 className="font-display text-lg font-semibold tracking-wide">
-                            All 142 Patronus Forms ({filteredPatronuses.length})
+                            All {ALL_PATRONUS_NAMES.length} Patronus Forms
                         </h2>
 
                         <div className="flex flex-wrap items-center gap-2">
@@ -160,30 +158,11 @@ export default function PatronusTestPage() {
                                     className="h-8 rounded-sm border border-border bg-card pr-3 pl-8 font-mono text-xs focus:border-gold focus:outline-none"
                                 />
                             </div>
-
-                            {(["all", "svg", "medallion"] as const).map((tab) => (
-                                <button
-                                    key={tab}
-                                    type="button"
-                                    onClick={() => setFilter(tab)}
-                                    className={`h-8 rounded-sm border px-2.5 font-mono text-[11px] uppercase transition-colors ${
-                                        filter === tab
-                                            ? "border-gold bg-gold/15 text-gold"
-                                            : "border-border bg-card text-muted-foreground hover:text-foreground"
-                                    }`}
-                                >
-                                    {tab === "all"
-                                        ? "All (142)"
-                                        : tab === "svg"
-                                            ? "Silhouettes (123)"
-                                            : "Medallions (19)"}
-                                </button>
-                            ))}
                         </div>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-5 lg:grid-cols-6">
-                        {filteredPatronuses.map((name) => {
+                        {ALL_PATRONUS_NAMES.map((name) => {
                             const isSelected = name === selectedName;
                             return (
                                 <button
@@ -196,7 +175,12 @@ export default function PatronusTestPage() {
                                             : "border-border bg-card/70 hover:border-gold/50"
                                     }`}
                                 >
-                                    <PatronusEmblem name={name} size="md" showLabel />
+                                    <PatronusEmblem
+                                        name={name}
+                                        size="md"
+                                        forceMedallion={forceMedallion}
+                                        showLabel
+                                    />
                                 </button>
                             );
                         })}

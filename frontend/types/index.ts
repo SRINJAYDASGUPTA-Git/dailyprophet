@@ -143,8 +143,7 @@ export interface PageResponse<T> {
     page?: number;
     size?: number;
     totalElements?: number;
-    totalPages?: number;npm install @stomp/stompjs sockjs-client
-    npm install -D @types/sockjs-client
+    totalPages?: number;
     first?: boolean;
     last?: boolean;
 }

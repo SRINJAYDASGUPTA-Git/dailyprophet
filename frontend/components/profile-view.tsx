@@ -1,8 +1,8 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, {useCallback, useEffect, useMemo, useRef, useState} from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import {useRouter} from "next/navigation";
 import {
     AlertCircle,
     Archive,
@@ -14,7 +14,6 @@ import {
     Search,
     Settings,
     Shield,
-    Sparkles,
     UserCheck,
     UserMinus,
     UserPlus,
@@ -24,18 +23,14 @@ import {
 } from "lucide-react";
 
 import axiosInstance from "@/utils/axiosInstance";
-import { useUser } from "@/providers/UserContext";
-import { DispatchPost } from "@/components/dispatch-post";
-import { WandPreview } from "@/components/WandPreview";
-import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
-import type {
-    PageResponse,
-    PostResponse,
-    UserFullResponse,
-    UserLeanResponse,
-} from "@/types";
-import { getHouseTheme } from "@/lib/house-theme";
+import {useUser} from "@/providers/UserContext";
+import {DispatchPost} from "@/components/dispatch-post";
+import {WandPreview} from "@/components/WandPreview";
+import {Button} from "@/components/ui/button";
+import {toast} from "@/components/ui/toast";
+import type {PageResponse, PostResponse, UserFullResponse, UserLeanResponse,} from "@/types";
+import {getHouseTheme} from "@/lib/house-theme";
+import {PatronusEmblem} from "@/components/patronus-emblem";
 
 interface ProfileViewProps {
     mode: "me" | "user";
@@ -1188,13 +1183,9 @@ export function ProfileView({ mode, userId }: ProfileViewProps) {
                                         {/* Patronus Plate */}
                                         <div className="flex items-center gap-4 rounded-sm border border-border bg-background/50 p-4">
                                             <div className="flex size-16 shrink-0 items-center justify-center overflow-hidden rounded-full border border-gold/45 bg-zinc-950 p-1 shadow-inner">
-                                                <ArtifactImage
-                                                    src={patronus?.imageUrl}
-                                                    alt={patronus?.name ?? "Patronus"}
-                                                    className="size-full rounded-full object-cover"
-                                                    fallback={
-                                                        <Sparkles className="size-6 text-gold/80" />
-                                                    }
+                                                <PatronusEmblem
+                                                    name={patronus?.name}
+                                                    size="md"
                                                 />
                                             </div>
                                             <div className="min-w-0">
