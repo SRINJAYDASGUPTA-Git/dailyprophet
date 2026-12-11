@@ -25,7 +25,8 @@ public interface UserRepository extends JpaRepository<User, UUID> {
         u.id,
         u.name,
         u.username,
-        u.imageUrl
+        u.imageUrl,
+        u.house.name
     )
     FROM User u
     WHERE u.enabled = true

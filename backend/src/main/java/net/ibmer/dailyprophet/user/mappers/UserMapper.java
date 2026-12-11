@@ -53,6 +53,7 @@ public class UserMapper {
                 .name(user.getName())
                 .username(user.getUsername())
                 .imageUrl(user.getImageUrl())
+                .house(user.getHouse() != null ? user.getHouse ().getName () : null)
                 .build();
     }
 
