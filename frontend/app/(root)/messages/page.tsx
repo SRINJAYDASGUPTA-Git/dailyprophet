@@ -28,7 +28,20 @@ import {
 import axiosInstance from "@/utils/axiosInstance";
 import { useUser } from "@/providers/UserContext";
 import { useOwlPost } from "@/providers/OwlPostContext";
+import {
+    Avatar,
+    AvatarFallback,
+    AvatarImage,
+} from "@/components/ui/avatar";
+import { Bubble, BubbleContent } from "@/components/ui/bubble";
 import { Button } from "@/components/ui/button";
+import { Marker, MarkerContent } from "@/components/ui/marker";
+import {
+    Message,
+    MessageAvatar,
+    MessageContent,
+    MessageFooter,
+} from "@/components/ui/message";
 import { toast } from "@/components/ui/toast";
 import type { UserLeanResponse } from "@/types";
 import type {
@@ -38,6 +51,20 @@ import type {
     SocketStatus,
 } from "@/types/chat";
 
+type HouseVariant =
+    | "gryffindor"
+    | "slytherin"
+    | "ravenclaw"
+    | "hufflepuff"
+    | "secondary";
+
+const HOUSE_VARIANTS = new Set<HouseVariant>([
+    "gryffindor",
+    "slytherin",
+    "ravenclaw",
+    "hufflepuff",
+]);
+
 const UUID_RE =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const RECENT_PEERS_KEY_PREFIX = "dp_owl_post_peers_";
@@ -46,6 +73,32 @@ const SEARCH_DEBOUNCE_MS = 260;
 const QUICK_STICKERS = ["🦉", "⚡", "✨", "🪄", "📜", "🏰", "🔥", "🥂"];
 
 // --- Helpers ---
+
+function resolveHouseVariant(
+    entity: unknown,
+    fallbackHouse?: string | null
+): HouseVariant {
+    const rawHouse =
+        (entity as { house?: string | { name?: string | null } | null } | null)
+            ?.house ?? fallbackHouse;
+
+    const houseName =
+        typeof rawHouse === "string"
+            ? rawHouse
+            : rawHouse && typeof rawHouse === "object"
+                ? rawHouse.name
+                : null;
+
+    const normalized = houseName?.trim().toLowerCase() as
+        | HouseVariant
+        | undefined;
+
+    if (normalized && HOUSE_VARIANTS.has(normalized)) {
+        return normalized;
+    }
+
+    return "secondary";
+}
 
 function getInitials(name?: string): string {
     if (!name) return "DP";
@@ -654,6 +707,19 @@ function OwlPostContent() {
         [peers, peersByKey, activePeerKey, activeUsername]
     );
 
+    const myHouseVariant = useMemo(() => {
+        const storedHouse =
+            typeof window !== "undefined"
+                ? localStorage.getItem("dp-house")
+                : null;
+        return resolveHouseVariant(currentUser, storedHouse);
+    }, [currentUser]);
+
+    const peerHouseVariant = useMemo(
+        () => resolveHouseVariant(activePeer),
+        [activePeer]
+    );
+
     // Auto-scroll to newest message
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -700,7 +766,7 @@ function OwlPostContent() {
         }
     };
 
-    const handleSubmit = (e?: React.SubmitEvent<HTMLFormElement>) => {
+    const handleSubmit = (e?: React.FormEvent<HTMLFormElement>) => {
         e?.preventDefault();
         const text = draft.trim();
         if (!text) return;
@@ -721,9 +787,10 @@ function OwlPostContent() {
 
     const isSearching = searchQuery.trim().length > 0;
     const displayedRoster = isSearching ? searchResults : sortedPeers;
+    console.log(myHouseVariant, peerHouseVariant);
 
     return (
-        <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-[540px] w-full max-w-5xl flex-col overflow-hidden rounded-sm border border-border bg-card text-card-foreground shadow-sm">
+        <div className="mx-auto flex h-[calc(100dvh-7.5rem)] min-h-135 w-full max-w-5xl flex-col overflow-hidden rounded-sm border border-border bg-card text-card-foreground shadow-sm">
             {/* Double Broadsheet Top Rule */}
             <div className="shrink-0 border-t-[3px] border-foreground/80 pt-0.5">
                 <div className="border-t border-gold/60" />
@@ -1045,7 +1112,7 @@ function OwlPostContent() {
                             )}
 
                             {/* Scrollable Message Stream */}
-                            <div className="min-h-0 flex-1 space-y-3 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
+                            <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-5 sm:px-6">
                                 {historyLoading &&
                                 activeMessages.length === 0 ? (
                                     <div className="flex h-full items-center justify-center gap-2 font-mono text-xs text-muted-foreground">
@@ -1064,82 +1131,179 @@ function OwlPostContent() {
                                         </p>
                                     </div>
                                 ) : (
-                                    activeMessages.map((msg, idx) => {
-                                        const mine =
-                                            msg.senderUsername?.toLowerCase() ===
-                                            myUsername?.toLowerCase();
-                                        const prev = activeMessages[idx - 1];
-                                        const showDay =
-                                            !prev ||
-                                            messageDayKey(prev.timestamp) !==
-                                            messageDayKey(msg.timestamp);
-                                        const key =
-                                            msg.id ??
-                                            msg.clientId ??
-                                            `${msg.senderUsername}-${msg.timestamp}-${idx}`;
+                                    <div className="flex flex-col">
+                                        {activeMessages.map((msg, idx) => {
+                                            const mine =
+                                                msg.senderUsername?.toLowerCase() ===
+                                                myUsername?.toLowerCase();
+                                            const prev =
+                                                activeMessages[idx - 1];
+                                            const next =
+                                                activeMessages[idx + 1];
 
-                                        return (
-                                            <React.Fragment key={key}>
-                                                {showDay && (
-                                                    <div className="flex items-center gap-3 py-2">
-                                                        <div className="h-px flex-1 bg-border/70" />
-                                                        <span className="font-mono text-[9px] tracking-[0.22em] text-muted-foreground uppercase">
-                                                            {formatDayDivider(
-                                                                msg.timestamp
-                                                            )}
-                                                        </span>
-                                                        <div className="h-px flex-1 bg-border/70" />
-                                                    </div>
-                                                )}
+                                            const currentDay = messageDayKey(
+                                                msg.timestamp
+                                            );
+                                            const showDay =
+                                                !prev ||
+                                                messageDayKey(
+                                                    prev.timestamp
+                                                ) !== currentDay;
 
-                                                <div
-                                                    className={`flex flex-col ${
-                                                        mine
-                                                            ? "items-end"
-                                                            : "items-start"
-                                                    }`}
-                                                >
-                                                    <div
-                                                        className={`max-w-[82%] sm:max-w-[70%] ${
-                                                            msg.messageType ===
-                                                            "STICKER"
-                                                                ? "px-1 py-0.5 text-4xl leading-none"
-                                                                : msg.messageType ===
-                                                                "GIF"
-                                                                    ? "overflow-hidden rounded-sm border border-border bg-background/70 p-1"
-                                                                    : mine
-                                                                        ? "rounded-sm rounded-br-none border border-gold/40 bg-primary px-3.5 py-2.5 text-sm leading-relaxed text-primary-foreground"
-                                                                        : "rounded-sm rounded-bl-none border border-border bg-background/75 px-3.5 py-2.5 text-sm leading-relaxed text-foreground"
-                                                        }`}
+                                            const isFirstInGroup =
+                                                showDay ||
+                                                prev?.senderUsername?.toLowerCase() !==
+                                                msg.senderUsername?.toLowerCase();
+
+                                            const isLastInGroup =
+                                                !next ||
+                                                messageDayKey(
+                                                    next.timestamp
+                                                ) !== currentDay ||
+                                                next.senderUsername?.toLowerCase() !==
+                                                msg.senderUsername?.toLowerCase();
+
+                                            const houseVariant = mine
+                                                ? myHouseVariant
+                                                : peerHouseVariant;
+
+                                            const avatarSrc = mine
+                                                ? currentUser.imageUrl
+                                                : activePeer.imageUrl;
+                                            const avatarName = mine
+                                                ? currentUser.name ??
+                                                currentUser.username
+                                                : activePeer.name ??
+                                                activePeer.username;
+
+                                            const key =
+                                                msg.id ??
+                                                msg.clientId ??
+                                                `${msg.senderUsername}-${msg.timestamp}-${idx}`;
+
+                                            return (
+                                                <React.Fragment key={key}>
+                                                    {showDay && (
+                                                        <Marker className="my-3">
+                                                            <MarkerContent className="font-mono text-[9px] tracking-[0.22em] uppercase">
+                                                                {formatDayDivider(
+                                                                    msg.timestamp
+                                                                )}
+                                                            </MarkerContent>
+                                                        </Marker>
+                                                    )}
+
+                                                    <Message
+                                                        align={
+                                                            mine
+                                                                ? "end"
+                                                                : undefined
+                                                        }
+                                                        className={
+                                                            idx === 0 || showDay
+                                                                ? ""
+                                                                : isFirstInGroup
+                                                                    ? "mt-3.5"
+                                                                    : "mt-1"
+                                                        }
                                                     >
-                                                        {msg.messageType ===
-                                                        "GIF" ? (
-                                                            <img
-                                                                src={
-                                                                    msg.content
-                                                                }
-                                                                alt="Shared GIF"
-                                                                loading="lazy"
-                                                                className="max-h-60 rounded-xs object-contain"
-                                                            />
-                                                        ) : (
-                                                            <p className="whitespace-pre-wrap break-words">
-                                                                {msg.content}
-                                                            </p>
-                                                        )}
-                                                    </div>
+                                                        <MessageAvatar
+                                                            className={
+                                                                isLastInGroup
+                                                                    ? ""
+                                                                    : "invisible"
+                                                            }
+                                                        >
+                                                            <Avatar>
+                                                                <AvatarImage
+                                                                    src={
+                                                                        avatarSrc ??
+                                                                        undefined
+                                                                    }
+                                                                    alt={`@${msg.senderUsername}`}
+                                                                />
+                                                                <AvatarFallback>
+                                                                    {getInitials(
+                                                                        avatarName
+                                                                    )}
+                                                                </AvatarFallback>
+                                                            </Avatar>
+                                                        </MessageAvatar>
 
-                                                    <span className="mt-1 px-1 font-mono text-[10px] text-muted-foreground tabular-nums">
-                                                        {formatMessageTime(
-                                                            msg.timestamp
-                                                        )}
-                                                    </span>
-                                                </div>
-                                            </React.Fragment>
-                                        );
-                                    })
+                                                        <MessageContent>
+                                                            {msg.messageType ===
+                                                            "STICKER" ? (
+                                                                <div className="px-1 py-0.5 text-4xl leading-none select-none">
+                                                                    {
+                                                                        msg.content
+                                                                    }
+                                                                </div>
+                                                            ) : msg.messageType ===
+                                                            "GIF" ? (
+                                                                <Bubble
+                                                                    variant={
+                                                                        houseVariant
+                                                                    }
+                                                                    className="overflow-hidden p-1"
+                                                                >
+                                                                    <BubbleContent>
+                                                                        <img
+                                                                            src={
+                                                                                msg.content
+                                                                            }
+                                                                            alt="Shared GIF"
+                                                                            loading="lazy"
+                                                                            className="max-h-60 rounded-xs object-contain"
+                                                                        />
+                                                                    </BubbleContent>
+                                                                </Bubble>
+                                                            ) : (
+                                                                <Bubble
+                                                                    variant={
+                                                                        houseVariant
+                                                                    }
+                                                                >
+                                                                    <BubbleContent className="whitespace-pre-wrap wrap-break-word">
+                                                                        {
+                                                                            msg.content
+                                                                        }
+                                                                    </BubbleContent>
+                                                                </Bubble>
+                                                            )}
+
+                                                            <MessageFooter
+                                                                className={
+                                                                    isLastInGroup
+                                                                        ? "flex items-center gap-1.5 tabular-nums"
+                                                                        : "hidden"
+                                                                }
+                                                            >
+                                                                <span>
+                                                                    {formatMessageTime(
+                                                                        msg.timestamp
+                                                                    )}
+                                                                </span>
+                                                                {mine && (
+                                                                    <>
+                                                                        <span>
+                                                                            ·
+                                                                        </span>
+                                                                        <span>
+                                                                            {msg.id
+                                                                                ? "Delivered"
+                                                                                : "Sending..."}
+                                                                        </span>
+                                                                    </>
+                                                                )}
+                                                            </MessageFooter>
+                                                        </MessageContent>
+                                                    </Message>
+                                                </React.Fragment>
+                                            );
+                                        })}
+                                        <div ref={messagesEndRef} />
+                                    </div>
                                 )}
-                                <div ref={messagesEndRef} />
                             </div>
 
                             {/* Quick Sticker Bar (optional toggle) */}

@@ -12,6 +12,7 @@ export interface DirectMessage {
     /** Client-only optimistic tracking (not sent to backend) */
     clientId?: string;
     pending?: boolean;
+    me?: boolean;
 }
 
 export type SocketStatus =

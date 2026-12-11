@@ -1,7 +1,5 @@
 // @/types/index.ts
 
-import {NextApiRequest} from "next";
-
 export interface WizardingWorldProfile {
     uid?: string;
     profileUrl?: string;
@@ -82,6 +80,7 @@ export interface UserLeanResponse {
     name?: string;
     username?: string;
     imageUrl?: string;
+    house?: string;
 }
 
 export interface UserFullResponse {
