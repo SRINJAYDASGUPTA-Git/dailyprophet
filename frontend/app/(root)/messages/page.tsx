@@ -342,6 +342,8 @@ function OwlPostContent() {
         return () => setActivePeerUsername(null);
     }, [activeUsername, setActivePeerUsername]);
 
+
+
     // Helper to upsert a peer into the roster (idempotent to prevent re-render loops)
     const upsertPeer = useCallback(
         (peer: ChatPeer, moveToTop = false, syncToContext = true) => {
@@ -364,12 +366,17 @@ function OwlPostContent() {
 
                 if (existingIdx !== -1) {
                     const existing = prev[existingIdx];
-                    const merged: ChatPeer = { ...existing, ...peer };
+                    const merged: ChatPeer = {
+                        ...existing,
+                        ...peer,
+                        house: peer.house ?? existing.house,
+                    };
                     const unchanged =
                         existing.id === merged.id &&
                         existing.username === merged.username &&
                         existing.name === merged.name &&
-                        existing.imageUrl === merged.imageUrl;
+                        existing.imageUrl === merged.imageUrl &&
+                        existing.house === merged.house;
 
                     if (unchanged && (!moveToTop || existingIdx === 0)) {
                         return prev;
@@ -724,6 +731,27 @@ function OwlPostContent() {
     useEffect(() => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }, [activeMessages.length, activePeerKey]);
+
+
+    useEffect(() => {
+        if (!activePeer?.id || activePeer.house) return;
+        let cancelled = false;
+
+        axiosInstance
+            .get(`/users/${activePeer.id}/lean`)
+            .then((res) => {
+                const lean = (res.data?.data ?? res.data) as UserLeanResponse;
+                const updated = toPeer(lean);
+                if (updated && !cancelled) {
+                    upsertPeer(updated, false, true);
+                }
+            })
+            .catch(() => {});
+
+        return () => {
+            cancelled = true;
+        };
+    }, [activePeer?.id, activePeer?.house, upsertPeer]);
 
     const handleSelectPeer = (peer: ChatPeer) => {
         upsertPeer(peer, false, true);
@@ -1184,73 +1212,58 @@ function OwlPostContent() {
                                             return (
                                                 <React.Fragment key={key}>
                                                     {showDay && (
-                                                        <Marker className="my-3">
-                                                            <MarkerContent className="font-mono text-[9px] tracking-[0.22em] uppercase">
+                                                        <Marker className="flex flex-col items-center justify-center my-3 w-full">
+                                                            <MarkerContent className="font-mono text-[9px] tracking-[0.22em] uppercase mx-auto">
                                                                 {formatDayDivider(
                                                                     msg.timestamp
                                                                 )}
                                                             </MarkerContent>
+                                                            <div className="w-[80%] border-b-2"/>
+
                                                         </Marker>
                                                     )}
 
                                                     <Message
-                                                        align={
-                                                            mine
-                                                                ? "end"
-                                                                : undefined
-                                                        }
+                                                        align={mine ? "end" : undefined}
                                                         className={
                                                             idx === 0 || showDay
                                                                 ? ""
                                                                 : isFirstInGroup
-                                                                    ? "mt-3.5"
-                                                                    : "mt-1"
+                                                                    ? "mt-5"
+                                                                    : "mt-2.5"
                                                         }
                                                     >
                                                         <MessageAvatar
-                                                            className={
-                                                                isLastInGroup
-                                                                    ? ""
-                                                                    : "invisible"
-                                                            }
+                                                            className={isLastInGroup ? "self-end -mb-1" : "invisible"}
                                                         >
                                                             <Avatar>
                                                                 <AvatarImage
-                                                                    src={
-                                                                        avatarSrc ??
-                                                                        undefined
-                                                                    }
+                                                                    src={avatarSrc ?? undefined}
                                                                     alt={`@${msg.senderUsername}`}
                                                                 />
                                                                 <AvatarFallback>
-                                                                    {getInitials(
-                                                                        avatarName
-                                                                    )}
+                                                                    {getInitials(avatarName)}
                                                                 </AvatarFallback>
                                                             </Avatar>
                                                         </MessageAvatar>
 
-                                                        <MessageContent>
-                                                            {msg.messageType ===
-                                                            "STICKER" ? (
-                                                                <div className="px-1 py-0.5 text-4xl leading-none select-none">
-                                                                    {
-                                                                        msg.content
-                                                                    }
+                                                        <MessageContent className={mine ? "items-end" : undefined}>
+                                                            {msg.messageType === "STICKER" ? (
+                                                                <div
+                                                                    className={`inline-flex w-fit items-center justify-center px-1 py-1 text-4xl leading-tight select-none ${
+                                                                        mine ? "ml-auto self-end justify-self-end" : ""
+                                                                    }`}
+                                                                >
+                                                                    {msg.content}
                                                                 </div>
-                                                            ) : msg.messageType ===
-                                                            "GIF" ? (
+                                                            ) : msg.messageType === "GIF" ? (
                                                                 <Bubble
-                                                                    variant={
-                                                                        houseVariant
-                                                                    }
+                                                                    variant={houseVariant}
                                                                     className="overflow-hidden p-1"
                                                                 >
                                                                     <BubbleContent>
                                                                         <img
-                                                                            src={
-                                                                                msg.content
-                                                                            }
+                                                                            src={msg.content}
                                                                             alt="Shared GIF"
                                                                             loading="lazy"
                                                                             className="max-h-60 rounded-xs object-contain"
@@ -1258,15 +1271,9 @@ function OwlPostContent() {
                                                                     </BubbleContent>
                                                                 </Bubble>
                                                             ) : (
-                                                                <Bubble
-                                                                    variant={
-                                                                        houseVariant
-                                                                    }
-                                                                >
+                                                                <Bubble variant={houseVariant}>
                                                                     <BubbleContent className="whitespace-pre-wrap wrap-break-word">
-                                                                        {
-                                                                            msg.content
-                                                                        }
+                                                                        {msg.content}
                                                                     </BubbleContent>
                                                                 </Bubble>
                                                             )}
@@ -1278,21 +1285,13 @@ function OwlPostContent() {
                                                                         : "hidden"
                                                                 }
                                                             >
-                                                                <span>
-                                                                    {formatMessageTime(
-                                                                        msg.timestamp
-                                                                    )}
-                                                                </span>
+                                                                <span>{formatMessageTime(msg.timestamp)}</span>
                                                                 {mine && (
                                                                     <>
+                                                                        <span>·</span>
                                                                         <span>
-                                                                            ·
-                                                                        </span>
-                                                                        <span>
-                                                                            {msg.id
-                                                                                ? "Delivered"
-                                                                                : "Sending..."}
-                                                                        </span>
+                        {msg.id ? "Delivered" : "Sending..."}
+                    </span>
                                                                     </>
                                                                 )}
                                                             </MessageFooter>
