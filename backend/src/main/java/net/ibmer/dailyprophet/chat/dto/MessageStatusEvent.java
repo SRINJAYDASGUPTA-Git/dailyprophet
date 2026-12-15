@@ -13,5 +13,5 @@ public class MessageStatusEvent {
     private String conversationId;
     private String senderUsername;    // Original sender of the message(s)
     private String recipientUsername; // Recipient who received or read the message(s)
-    private MessageStatus status;     // SENT, DELIVERED, or SEEN
+    private String status;     // SENT, DELIVERED, or SEEN
 }

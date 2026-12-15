@@ -30,7 +30,7 @@ public class Conversations {
     private String lastMessageType;
     private String lastMessageId;
 
-    private MessageStatus lastMessageStatus;
+    private String lastMessageStatus;
 
     @Builder.Default
     private Instant lastMessageAt = Instant.now();
