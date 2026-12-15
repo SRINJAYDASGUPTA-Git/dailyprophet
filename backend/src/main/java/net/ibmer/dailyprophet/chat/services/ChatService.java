@@ -1,18 +1,18 @@
 package net.ibmer.dailyprophet.chat.services;
 
 import lombok.RequiredArgsConstructor;
+import net.ibmer.dailyprophet.chat.dto.MessageStatusEvent;
 import net.ibmer.dailyprophet.chat.models.Conversations;
 import net.ibmer.dailyprophet.chat.models.DirectMessage;
+import net.ibmer.dailyprophet.chat.models.MessageStatus;
 import net.ibmer.dailyprophet.chat.repositories.ConversationsRepository;
 import net.ibmer.dailyprophet.chat.repositories.DirectMessageRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 
 import java.time.Instant;
-import java.util.ArrayList;
-import java.util.Collections;
-import java.util.Comparator;
-import java.util.List;
+import java.util.*;
+import java.util.stream.Collectors;
 
 @Service
 @RequiredArgsConstructor
@@ -41,6 +41,7 @@ public class ChatService {
     }
 
     public DirectMessage saveMessageAndUpdateConversation(DirectMessage message) {
+        String clientId = message.getClientId();
         Instant now = Instant.now();
         Conversations conversation = getOrCreateConversation(
                 message.getSenderUsername(),
@@ -49,22 +50,143 @@ public class ChatService {
 
         message.setConversationId(conversation.getId());
         message.setTimestamp(now);
-        DirectMessage saved = messageRepository.save(message);
+        message.setStatus(MessageStatus.SENT);
 
+        DirectMessage saved = messageRepository.save(message);
+        // Re-attach @Transient clientId so the sender matches the exact optimistic bubble
+        saved.setClientId(clientId);
+
+        conversation.setLastMessageId(saved.getId());
         conversation.setLastMessageContent(saved.getContent());
         conversation.setLastMessageSender(saved.getSenderUsername());
         conversation.setLastMessageType(saved.getMessageType());
+        conversation.setLastMessageStatus(MessageStatus.SENT);
         conversation.setLastMessageAt(now);
         conversationRepository.save(conversation);
 
         return saved;
     }
 
+    public Optional<MessageStatusEvent> markDelivered(String messageId, String clientId) {
+        if (messageId == null || messageId.isBlank()) {
+            return Optional.empty();
+        }
+
+        return messageRepository.findById(messageId)
+                .filter(msg -> msg.getStatus() == null || msg.getStatus() == MessageStatus.SENT)
+                .map(msg -> {
+                    msg.setStatus(MessageStatus.DELIVERED);
+                    messageRepository.save(msg);
+
+                    if (msg.getConversationId() != null) {
+                        conversationRepository.findById(msg.getConversationId()).ifPresent(conv -> {
+                            if (msg.getId().equals(conv.getLastMessageId())
+                                    && conv.getLastMessageStatus() != MessageStatus.SEEN) {
+                                conv.setLastMessageStatus(MessageStatus.DELIVERED);
+                                conversationRepository.save(conv);
+                            }
+                        });
+                    }
+
+                    return MessageStatusEvent.builder()
+                            .messageId(msg.getId())
+                            .clientId(clientId)
+                            .conversationId(msg.getConversationId())
+                            .senderUsername(msg.getSenderUsername())
+                            .recipientUsername(msg.getRecipientUsername())
+                            .status(MessageStatus.DELIVERED)
+                            .build();
+                });
+    }
+
+    public List<MessageStatusEvent> deliverPendingForRecipient(String recipientUsername) {
+        if (recipientUsername == null || recipientUsername.isBlank()) {
+            return Collections.emptyList();
+        }
+
+        List<DirectMessage> pending = messageRepository.findUndeliveredForRecipient(recipientUsername);
+        if (pending.isEmpty()) {
+            return Collections.emptyList();
+        }
+
+        pending.forEach(msg -> msg.setStatus(MessageStatus.DELIVERED));
+        messageRepository.saveAll(pending);
+
+        // Batch-update lastMessageStatus on affected conversations
+        Set<String> deliveredIds = pending.stream()
+                .map(DirectMessage::getId)
+                .collect(Collectors.toSet());
+        Set<String> convIds = pending.stream()
+                .map(DirectMessage::getConversationId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toSet());
+
+        if (!convIds.isEmpty()) {
+            List<Conversations> toUpdate = new ArrayList<>();
+            for (Conversations conv : conversationRepository.findAllById(convIds)) {
+                if (conv.getLastMessageId() != null
+                        && deliveredIds.contains(conv.getLastMessageId())
+                        && conv.getLastMessageStatus() != MessageStatus.SEEN) {
+                    conv.setLastMessageStatus(MessageStatus.DELIVERED);
+                    toUpdate.add(conv);
+                }
+            }
+            if (!toUpdate.isEmpty()) {
+                conversationRepository.saveAll(toUpdate);
+            }
+        }
+
+        // Emit one DELIVERED event per unique sender
+        return pending.stream()
+                .map(DirectMessage::getSenderUsername)
+                .filter(Objects::nonNull)
+                .distinct()
+                .map(sender -> MessageStatusEvent.builder()
+                        .senderUsername(sender)
+                        .recipientUsername(recipientUsername)
+                        .status(MessageStatus.DELIVERED)
+                        .build())
+                .toList();
+    }
+
+    public Optional<MessageStatusEvent> markConversationSeen(String senderUsername, String recipientUsername) {
+        if (senderUsername == null || senderUsername.isBlank()
+                || recipientUsername == null || recipientUsername.isBlank()) {
+            return Optional.empty();
+        }
+
+        String key = buildConversationKey(senderUsername, recipientUsername);
+        return conversationRepository.findByConversationKey(key).flatMap(conv -> {
+            List<DirectMessage> unseen =
+                    messageRepository.findUnseenInConversation(conv.getId(), senderUsername);
+
+            if (unseen.isEmpty()) {
+                return Optional.empty();
+            }
+
+            unseen.forEach(msg -> msg.setStatus(MessageStatus.SEEN));
+            messageRepository.saveAll(unseen);
+
+            if (senderUsername.equals(conv.getLastMessageSender())
+                    && conv.getLastMessageStatus() != MessageStatus.SEEN) {
+                conv.setLastMessageStatus(MessageStatus.SEEN);
+                conversationRepository.save(conv);
+            }
+
+            return Optional.of(MessageStatusEvent.builder()
+                    .conversationId(conv.getId())
+                    .senderUsername(senderUsername)
+                    .recipientUsername(recipientUsername)
+                    .status(MessageStatus.SEEN)
+                    .build());
+        });
+    }
+
     public List<DirectMessage> getHistory(String userA, String userB, Instant before, int limit) {
         String key = buildConversationKey(userA, userB);
         return conversationRepository.findByConversationKey(key)
                 .map(conv -> {
-                    PageRequest page = PageRequest.of(0, Math.clamp (limit, 1, 100));
+                    PageRequest page = PageRequest.of(0, Math.clamp(limit, 1, 100));
                     List<DirectMessage> descMessages = (before == null)
                             ? messageRepository.findByConversationIdOrderByTimestampDesc(conv.getId(), page)
                             : messageRepository.findByConversationIdAndTimestampBeforeOrderByTimestampDesc(conv.getId(), before, page);

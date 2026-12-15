@@ -1,6 +1,6 @@
 services:
   dailyprophet-backend:
-    image: srinjay2004/dailyprophet:latest
+    image: max3101/dailyprophet-backend:1.0.0
     container_name: dailyprophet-backend
     ports:
       - "8081:8081"

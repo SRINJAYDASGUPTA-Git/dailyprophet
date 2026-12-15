@@ -28,6 +28,9 @@ public class Conversations {
     private String lastMessageContent;
     private String lastMessageSender;
     private String lastMessageType;
+    private String lastMessageId;
+
+    private MessageStatus lastMessageStatus;
 
     @Builder.Default
     private Instant lastMessageAt = Instant.now();
