@@ -58,6 +58,7 @@ public class BeansConfig {
         config.addAllowedOriginPattern("http://127.0.0.1:**");
         config.addAllowedOriginPattern("http://localhost:**");
         config.addAllowedOriginPattern("http://192.168.0.154:**");
+        config.addAllowedOriginPattern("http://192.168.0.152:**");
         config.addAllowedOriginPattern ("http://0.0.0.0:**");
         config.addAllowedOriginPattern("https://enderdoes.srinjaydg.in");
         config.setAllowedHeaders (Arrays.asList (ORIGIN, CONTENT_TYPE, ACCEPT, AUTHORIZATION));
