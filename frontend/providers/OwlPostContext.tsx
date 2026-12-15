@@ -23,6 +23,16 @@ import type {
     SocketStatus,
 } from "@/types/chat";
 
+interface ConversationSummary {
+    id?: string;
+    conversationKey?: string;
+    participants?: string[];
+    lastMessageContent?: string;
+    lastMessageSender?: string;
+    lastMessageType?: MessageType | string;
+    lastMessageAt?: string;
+}
+
 interface TopNotification {
     peerUsername: string;
     displayName: string;
@@ -129,7 +139,7 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                 existing.name === merged.name &&
                 existing.imageUrl === merged.imageUrl
             ) {
-                return prev; // Same reference -> no re-render
+                return prev;
             }
 
             return {
@@ -151,7 +161,9 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                     params: { q: username, limit: 5 },
                 });
                 const list: UserLeanResponse[] = res.data?.data ?? res.data ?? [];
-                const match = list.find((u) => u.username?.toLowerCase() === key);
+                const match = list.find(
+                    (u) => u.username?.toLowerCase() === key
+                );
                 if (match?.username) {
                     const peer: ChatPeer = { ...match, username: match.username };
                     registerPeer(peer);
@@ -178,35 +190,50 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         setBanner(null);
     }, []);
 
-    // Load latest message per conversation from MongoDB on login/mount
+    // Load conversation summaries from MongoDB on login/mount
     const refreshConversations = useCallback(async () => {
         if (!myUsername) return;
         try {
             const res = await axiosInstance.get(
                 `/messages/conversations/${encodeURIComponent(myUsername)}`
             );
-            const list: DirectMessage[] = res.data?.data ?? res.data ?? [];
+            const list: ConversationSummary[] = res.data?.data ?? res.data ?? [];
             if (!Array.isArray(list)) return;
 
             const myLower = myUsername.toLowerCase();
             const map: Record<string, DirectMessage> = {};
             const peerUsernames: string[] = [];
 
-            for (const msg of list) {
-                const peerUsername =
-                    msg.senderUsername?.toLowerCase() === myLower
-                        ? msg.recipientUsername
-                        : msg.senderUsername;
+            for (const conv of list) {
+                const participants = conv.participants ?? [];
+                const peerUsername = participants.find(
+                    (p) => p && p.toLowerCase() !== myLower
+                );
                 if (!peerUsername) continue;
 
+                const sender = conv.lastMessageSender ?? peerUsername;
+                const recipient =
+                    sender.toLowerCase() === myLower
+                        ? peerUsername
+                        : myUsername;
+
+                const previewMsg: DirectMessage = {
+                    id: conv.id ? `conv-${conv.id}` : undefined,
+                    conversationId: conv.id,
+                    senderUsername: sender,
+                    recipientUsername: recipient,
+                    content: conv.lastMessageContent ?? "",
+                    messageType: (conv.lastMessageType as MessageType) ?? "TEXT",
+                    timestamp: conv.lastMessageAt,
+                };
+
                 const key = peerUsername.toLowerCase();
-                map[key] = msg;
+                map[key] = previewMsg;
                 peerUsernames.push(peerUsername);
             }
 
             setLastMessageByPeer((prev) => ({ ...prev, ...map }));
 
-            // Hydrate display names & avatars for sidebar previews
             await Promise.allSettled(
                 peerUsernames.map((uname) => hydratePeerByUsername(uname))
             );
@@ -219,25 +246,22 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         void refreshConversations();
     }, [refreshConversations]);
 
-    // Live incoming STOMP message handler
     const handleIncomingMessage = useCallback(
         (msg: DirectMessage) => {
             if (!myUsername) return;
 
             const myLower = myUsername.toLowerCase();
             const isMine = msg.senderUsername?.toLowerCase() === myLower;
-            const peerUsername = isMine ? msg.recipientUsername : msg.senderUsername;
+            const peerUsername = isMine
+                ? msg.recipientUsername
+                : msg.senderUsername;
             if (!peerUsername) return;
 
             const peerKey = peerUsername.toLowerCase();
 
-            // 1. Update last message for roster preview
             setLastMessageByPeer((prev) => ({ ...prev, [peerKey]: msg }));
-
-            // 2. Notify /messages page (if mounted)
             listenersRef.current.forEach((fn) => fn(msg));
 
-            // 3. If it's from someone else and their thread isn't currently open -> flag + top banner
             if (!isMine && activePeerKeyRef.current !== peerKey) {
                 const nextUnread = (unreadByPeerRef.current[peerKey] ?? 0) + 1;
                 setUnreadByPeer((prev) => ({ ...prev, [peerKey]: nextUnread }));
@@ -253,7 +277,6 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                     unreadCount: nextUnread,
                 });
 
-                // Upgrade banner name/avatar if sender wasn't cached yet
                 if (!cachedPeer?.id) {
                     void hydratePeerByUsername(peerUsername).then((resolved) => {
                         if (!resolved) return;
@@ -261,7 +284,10 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                             curr && curr.peerUsername.toLowerCase() === peerKey
                                 ? {
                                     ...curr,
-                                    displayName: getFirstName(resolved.name, peerUsername),
+                                    displayName: getFirstName(
+                                        resolved.name,
+                                        peerUsername
+                                    ),
                                     imageUrl: resolved.imageUrl,
                                 }
                                 : curr
@@ -385,7 +411,6 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         <OwlPostContext.Provider value={value}>
             {children}
 
-            {/* Top Owl Post Notification Banner: "Peter: Hello friend I wanted to say..." (1) */}
             {banner && (
                 <div
                     role="status"
@@ -396,13 +421,14 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                         <div className="border-t-2 border-gold" />
 
                         <div className="flex items-center gap-3 px-3.5 py-2.5">
-                            {/* Clickable region opens that conversation immediately */}
                             <button
                                 type="button"
                                 onClick={() => {
                                     const target = banner.peerUsername;
                                     dismissBanner();
-                                    router.push(`/messages?to=${encodeURIComponent(target)}`);
+                                    router.push(
+                                        `/messages?to=${encodeURIComponent(target)}`
+                                    );
                                 }}
                                 className="flex min-w-0 flex-1 items-center gap-3 text-left focus:outline-none"
                             >
@@ -424,22 +450,21 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                                     <div className="flex items-center gap-1.5">
                                         <MessageSquareText className="size-3 text-gold" />
                                         <span className="font-mono text-[9px] tracking-[0.2em] text-gold uppercase">
-                      New Owl Post
-                    </span>
+                                            New Owl Post
+                                        </span>
                                     </div>
 
                                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
-                    <span className="font-serif font-semibold text-foreground">
-                      {banner.displayName}:
-                    </span>{" "}
+                                        <span className="font-serif font-semibold text-foreground">
+                                            {banner.displayName}:
+                                        </span>{" "}
                                         <span>{banner.preview}</span>
                                     </p>
                                 </div>
 
-                                {/* Unread Flag Badge: (1) */}
                                 <span className="shrink-0 rounded-sm border border-gold/50 bg-gold/15 px-1.5 py-0.5 font-mono text-[11px] font-bold text-gold tabular-nums">
-                  ({banner.unreadCount})
-                </span>
+                                    ({banner.unreadCount})
+                                </span>
                             </button>
 
                             <button

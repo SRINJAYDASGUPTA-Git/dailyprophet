@@ -41,10 +41,10 @@ axiosInstance.interceptors.request.use(async (config) => {
                 }
             );
             const data = res.data;
-
+            console.log(data);
             localStorage.setItem("access_token", data.access_token);
             localStorage.setItem("refresh_token", data.refresh_token);
-            accessToken = data.data.access_token;
+            accessToken = data.access_token;
         } catch (err) {
             console.error("Token refresh failed:", err);
             localStorage.removeItem("access_token");

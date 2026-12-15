@@ -13,6 +13,7 @@ export interface DirectMessage {
     clientId?: string;
     pending?: boolean;
     me?: boolean;
+    conversationId?: string;
 }
 
 export type SocketStatus =

@@ -128,9 +128,14 @@ export function useOwlPostSocket({
             const trimmed = content.trim();
             if (!trimmed) return null;
 
+            const clientId =
+                typeof crypto !== "undefined" && crypto.randomUUID
+                    ? crypto.randomUUID()
+                    : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
             // Omit `timestamp` in the wire payload so Spring/Mongo uses server time
-            // E2EE HOOK (later): encrypt `trimmed` here before publishing
             const wirePayload = {
+                clientId,
                 senderUsername: currentUsername,
                 recipientUsername,
                 messageType,
@@ -145,10 +150,6 @@ export function useOwlPostSocket({
 
             return {
                 ...wirePayload,
-                clientId:
-                    typeof crypto !== "undefined" && crypto.randomUUID
-                        ? crypto.randomUUID()
-                        : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
                 timestamp: new Date().toISOString(),
                 pending: false,
             };

@@ -404,6 +404,8 @@ function OwlPostContent() {
     );
 
     // Subscribe to live incoming STOMP messages from OwlPostProvider
+    const inFlightHistoryRef = useRef<Set<string>>(new Set());
+
     useEffect(() => {
         if (!myUsername) return;
         const myLower = myUsername.toLowerCase();
@@ -418,18 +420,47 @@ function OwlPostContent() {
             const peerKey = peerUsername.toLowerCase();
             setMessagesByPeer((prev) => {
                 const current = prev[peerKey] ?? [];
-                if (msg.id && current.some((m) => m.id === msg.id)) return prev;
-                return { ...prev, [peerKey]: [...current, msg] };
-            });
 
-            const known = peersByKeyRef.current[peerKey];
-            upsertPeer(
-                known ?? { username: peerUsername, name: peerUsername },
-                true,
-                false
-            );
+                if (msg.id && current.some((m) => m.id === msg.id)) {
+                    return prev;
+                }
+
+                let replaced = false;
+                const updated = current.map((m) => {
+                    if (replaced || m.id) return m;
+                    const matchByClientId =
+                        Boolean(msg.clientId) && m.clientId === msg.clientId;
+                    const matchByFallback =
+                        !msg.clientId &&
+                        isMine &&
+                        Boolean(msg.id) &&
+                        m.senderUsername?.toLowerCase() === myLower &&
+                        m.content === msg.content;
+
+                    if (matchByClientId || matchByFallback) {
+                        replaced = true;
+                        return msg;
+                    }
+                    return m;
+                });
+
+                const nextList = replaced ? updated : [...updated, msg];
+                if (!msg.id) {
+                    return { ...prev, [peerKey]: nextList };
+                }
+
+                const seenIds = new Set<string>();
+                const deduped = nextList.filter((m) => {
+                    if (!m.id) return true;
+                    if (seenIds.has(m.id)) return false;
+                    seenIds.add(m.id);
+                    return true;
+                });
+
+                return { ...prev, [peerKey]: deduped };
+            });
         });
-    }, [myUsername, subscribeIncoming, upsertPeer]);
+    }, [myUsername, subscribeIncoming]);
 
     // Keep roster synced with MongoDB conversations hydrated by OwlPostProvider
     useEffect(() => {
@@ -608,7 +639,9 @@ function OwlPostContent() {
             if (!myUsername) return;
             const peerKey = peerUsername.toLowerCase();
             if (!force && loadedHistoryPeersRef.current.has(peerKey)) return;
+            if (inFlightHistoryRef.current.has(peerKey)) return;
 
+            inFlightHistoryRef.current.add(peerKey);
             setHistoryLoading(true);
             setHistoryError(null);
 
@@ -669,6 +702,7 @@ function OwlPostContent() {
                     "Could not load earlier correspondence. Live messaging still works."
                 );
             } finally {
+                inFlightHistoryRef.current.delete(peerKey);
                 setHistoryLoading(false);
             }
         },
