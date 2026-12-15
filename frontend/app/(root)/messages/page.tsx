@@ -1311,7 +1311,7 @@ function OwlPostContent() {
                                                                     <>
                                                                         <span>·</span>
                                                                         <span>
-                        {msg.id ? "Delivered" : "Sending..."}
+                        {msg.status}
                     </span>
                                                                     </>
                                                                 )}

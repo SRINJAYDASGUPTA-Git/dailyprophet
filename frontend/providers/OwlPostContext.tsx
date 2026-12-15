@@ -396,13 +396,7 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                     document.visibilityState === "visible";
 
                 if (isViewingNow) {
-                    ackSeenRef.current(peerUsername);
-                    // [NOTIF API #3a] Clear persisted notification when viewing live
-                    void axiosInstance
-                        .patch(
-                            `/notifications/${encodeURIComponent(myUsername)}/read/${encodeURIComponent(peerUsername)}`
-                        )
-                        .catch(() => {});
+                    markConversationSeen(peerUsername, { force: true });
                     return;
                 }
 
@@ -500,18 +494,27 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
     }, []);
 
     const markConversationSeen = useCallback(
-        (peerUsername: string) => {
+        (peerUsername: string, options?: { force?: boolean }) => {
             if (
                 typeof document !== "undefined" &&
                 document.visibilityState !== "visible"
             ) {
                 return;
             }
+
+            const key = peerUsername.toLowerCase();
+            const hasUnread = (unreadByPeerRef.current[key] ?? 0) > 0;
+
+            // Clicking an already-read thread should not emit seen or call the read PATCH API
+            if (!hasUnread && !options?.force) {
+                return;
+            }
+
             ackSeenRef.current(peerUsername);
             markPeerRead(peerUsername);
 
             if (myUsername) {
-                // [NOTIF API #3b] Clear persisted notification when opening/focusing thread
+                // [NOTIF API #3b] Clear persisted notification when opening with unread or receiving live while open
                 void axiosInstance
                     .patch(
                         `/notifications/${encodeURIComponent(myUsername)}/read/${encodeURIComponent(peerUsername)}`

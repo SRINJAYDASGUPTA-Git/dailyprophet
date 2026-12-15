@@ -2,7 +2,7 @@ import type { UserLeanResponse } from "@/types/index";
 
 export type MessageType = "TEXT" | "GIF" | "STICKER" | "IMAGE";
 
-export type MessageStatus = "SENDING" | "SENT" | "DELIVERED" | "SEEN";
+export type MessageStatus = "Sending" | "Sent" | "Delivered" | "Seen";
 
 export interface DirectMessage {
     id?: string;
