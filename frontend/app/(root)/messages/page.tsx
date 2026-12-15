@@ -646,35 +646,22 @@ function OwlPostContent() {
             setHistoryError(null);
 
             try {
-                const [outRes, inRes] = await Promise.all([
-                    axiosInstance.get(
-                        `/messages/${encodeURIComponent(myUsername)}/${encodeURIComponent(peerUsername)}`
-                    ),
-                    axiosInstance.get(
+                const messageResponse = await axiosInstance.get(
                         `/messages/${encodeURIComponent(peerUsername)}/${encodeURIComponent(myUsername)}`
-                    ),
-                ]);
+                    );
 
-                const outgoing: DirectMessage[] =
-                    outRes.data?.data ?? outRes.data ?? [];
-                const incoming: DirectMessage[] =
-                    inRes.data?.data ?? inRes.data ?? [];
-
-                // E2EE HOOK (later): decrypt message bodies here before storing in state
-                const merged = [...outgoing, ...incoming].sort(
-                    (a, b) =>
-                        toTimestampMs(a.timestamp) - toTimestampMs(b.timestamp)
-                );
+                const messages: DirectMessage[] =
+                    messageResponse.data?.data ?? messageResponse.data ?? [];
 
                 setMessagesByPeer((prev) => {
                     const existing = prev[peerKey] ?? [];
                     const seenIds = new Set(
-                        merged.map((m) => m.id).filter(Boolean) as string[]
+                        messages.map((m) => m.id).filter(Boolean) as string[]
                     );
                     const extraLive = existing.filter(
                         (m) => (!m.id || !seenIds.has(m.id)) && !m.clientId
                     );
-                    const combined = [...merged, ...extraLive].sort(
+                    const combined = [...messages, ...extraLive].sort(
                         (a, b) =>
                             toTimestampMs(a.timestamp) -
                             toTimestampMs(b.timestamp)
@@ -682,7 +669,7 @@ function OwlPostContent() {
                     return { ...prev, [peerKey]: combined };
                 });
 
-                const newest = merged[merged.length - 1];
+                const newest = messages[messages.length - 1];
                 if (newest) {
                     const currentLatest =
                         lastMessageByPeerRef.current[peerKey];

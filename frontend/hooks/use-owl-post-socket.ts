@@ -4,7 +4,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Client, type IMessage } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
 
-import type { DirectMessage, MessageType, SocketStatus } from "@/types/chat";
+import type {
+    DirectMessage,
+    MessageStatusEvent,
+    MessageType,
+    SocketStatus,
+} from "@/types/chat";
 
 const DEFAULT_WS_URL =
     process.env.NEXT_PUBLIC_WS_URL ?? "http://localhost:8081/api/v1/ws-chat";
@@ -13,6 +18,7 @@ interface UseOwlPostSocketOptions {
     accessToken: string | null;
     currentUsername?: string;
     onMessageReceived: (msg: DirectMessage) => void;
+    onStatusReceived?: (event: MessageStatusEvent) => void;
     wsUrl?: string;
 }
 
@@ -22,10 +28,17 @@ interface SendMessagePayload {
     messageType?: MessageType;
 }
 
+interface AckDeliveredPayload {
+    messageId?: string;
+    clientId?: string;
+    senderUsername: string;
+}
+
 export function useOwlPostSocket({
                                      accessToken,
                                      currentUsername,
                                      onMessageReceived,
+                                     onStatusReceived,
                                      wsUrl = DEFAULT_WS_URL,
                                  }: UseOwlPostSocketOptions) {
     const [status, setStatus] = useState<SocketStatus>("disconnected");
@@ -33,11 +46,15 @@ export function useOwlPostSocket({
 
     const clientRef = useRef<Client | null>(null);
     const onMessageRef = useRef(onMessageReceived);
+    const onStatusRef = useRef(onStatusReceived);
 
-    // Keep latest message callback without tearing down the socket
     useEffect(() => {
         onMessageRef.current = onMessageReceived;
     }, [onMessageReceived]);
+
+    useEffect(() => {
+        onStatusRef.current = onStatusReceived;
+    }, [onStatusReceived]);
 
     const connect = useCallback(() => {
         if (!accessToken || !currentUsername) {
@@ -45,7 +62,6 @@ export function useOwlPostSocket({
             return;
         }
 
-        // Tear down any stale client before creating a new one
         if (clientRef.current) {
             void clientRef.current.deactivate();
             clientRef.current = null;
@@ -63,7 +79,10 @@ export function useOwlPostSocket({
             heartbeatIncoming: 10000,
             heartbeatOutgoing: 10000,
             debug: (str) => {
-                if (process.env.NODE_ENV === "development" && /ERROR/i.test(str)) {
+                if (
+                    process.env.NODE_ENV === "development" &&
+                    /ERROR/i.test(str)
+                ) {
                     console.warn("[OwlPost STOMP]", str);
                 }
             },
@@ -74,17 +93,43 @@ export function useOwlPostSocket({
                 client.subscribe("/user/queue/messages", (frame: IMessage) => {
                     try {
                         const incoming = JSON.parse(frame.body) as DirectMessage;
-                        // E2EE HOOK (later): decrypt `incoming.content` here before dispatching
                         onMessageRef.current(incoming);
                     } catch (err) {
-                        console.error("[OwlPost] Failed to parse incoming message:", err);
+                        console.error(
+                            "[OwlPost] Failed to parse incoming message:",
+                            err
+                        );
                     }
+                });
+
+                client.subscribe("/user/queue/status", (frame: IMessage) => {
+                    try {
+                        const event = JSON.parse(
+                            frame.body
+                        ) as MessageStatusEvent;
+                        onStatusRef.current?.(event);
+                    } catch (err) {
+                        console.error(
+                            "[OwlPost] Failed to parse status event:",
+                            err
+                        );
+                    }
+                });
+
+                // Upgrade any messages sent while offline to DELIVERED
+                client.publish({
+                    destination: "/app/chat.deliver-pending",
+                    headers: { "content-type": "application/json" },
+                    body: JSON.stringify({
+                        recipientUsername: currentUsername,
+                    }),
                 });
             },
             onStompError: (frame) => {
                 setStatus("error");
                 setLastError(
-                    frame.headers["message"] || "STOMP broker rejected the session."
+                    frame.headers["message"] ||
+                    "STOMP broker rejected the session."
                 );
             },
             onWebSocketClose: () => {
@@ -133,7 +178,6 @@ export function useOwlPostSocket({
                     ? crypto.randomUUID()
                     : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
 
-            // Omit `timestamp` in the wire payload so Spring/Mongo uses server time
             const wirePayload = {
                 clientId,
                 senderUsername: currentUsername,
@@ -150,9 +194,49 @@ export function useOwlPostSocket({
 
             return {
                 ...wirePayload,
+                status: "SENDING",
                 timestamp: new Date().toISOString(),
-                pending: false,
             };
+        },
+        [currentUsername]
+    );
+
+    const ackDelivered = useCallback(
+        ({ messageId, clientId, senderUsername }: AckDeliveredPayload) => {
+            const client = clientRef.current;
+            if (!client?.connected || !currentUsername || !messageId) return;
+
+            client.publish({
+                destination: "/app/chat.delivered",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                    messageId,
+                    clientId,
+                    senderUsername,
+                    recipientUsername: currentUsername,
+                    status: "DELIVERED",
+                }),
+            });
+        },
+        [currentUsername]
+    );
+
+    const ackSeen = useCallback(
+        (senderUsername: string) => {
+            const client = clientRef.current;
+            if (!client?.connected || !currentUsername || !senderUsername) {
+                return;
+            }
+
+            client.publish({
+                destination: "/app/chat.seen",
+                headers: { "content-type": "application/json" },
+                body: JSON.stringify({
+                    senderUsername,
+                    recipientUsername: currentUsername,
+                    status: "SEEN",
+                }),
+            });
         },
         [currentUsername]
     );
@@ -162,6 +246,8 @@ export function useOwlPostSocket({
         isConnected: status === "connected",
         lastError,
         sendMessage,
+        ackDelivered,
+        ackSeen,
         reconnect: connect,
     };
 }

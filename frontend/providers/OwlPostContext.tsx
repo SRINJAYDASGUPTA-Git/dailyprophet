@@ -17,8 +17,11 @@ import { useUser } from "@/providers/UserContext";
 import { useOwlPostSocket } from "@/hooks/use-owl-post-socket";
 import type { UserLeanResponse } from "@/types";
 import type {
+    ChatNotification,
     ChatPeer,
     DirectMessage,
+    MessageStatus,
+    MessageStatusEvent,
     MessageType,
     SocketStatus,
 } from "@/types/chat";
@@ -27,9 +30,11 @@ interface ConversationSummary {
     id?: string;
     conversationKey?: string;
     participants?: string[];
+    lastMessageId?: string;
     lastMessageContent?: string;
     lastMessageSender?: string;
     lastMessageType?: MessageType | string;
+    lastMessageStatus?: MessageStatus;
     lastMessageAt?: string;
 }
 
@@ -39,9 +44,11 @@ interface TopNotification {
     imageUrl?: string;
     preview: string;
     unreadCount: number;
+    otherThreadsCount?: number;
 }
 
 type IncomingListener = (msg: DirectMessage) => void;
+type StatusListener = (event: MessageStatusEvent) => void;
 
 interface OwlPostContextValue {
     status: SocketStatus;
@@ -60,8 +67,10 @@ interface OwlPostContextValue {
     registerPeer: (peer: ChatPeer) => void;
     setActivePeerUsername: (username: string | null) => void;
     markPeerRead: (username: string) => void;
+    markConversationSeen: (peerUsername: string) => void;
     syncLastMessage: (peerUsername: string, msg: DirectMessage) => void;
     subscribeIncoming: (listener: IncomingListener) => () => void;
+    subscribeStatus: (listener: StatusListener) => () => void;
     refreshConversations: () => Promise<void>;
 }
 
@@ -83,9 +92,10 @@ function getInitials(name?: string): string {
         .join("");
 }
 
-function formatSnippet(msg: DirectMessage): string {
-    if (msg.messageType === "GIF") return "Sent a GIF";
-    return msg.content?.trim() || "";
+function formatSnippet(messageType?: string, content?: string): string {
+    if (messageType === "GIF") return "Sent a GIF";
+    if (messageType === "IMAGE") return "Sent an image";
+    return content?.trim() || "";
 }
 
 export function OwlPostProvider({ children }: { children: React.ReactNode }) {
@@ -112,10 +122,12 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
     const [peersByKey, setPeersByKey] = useState<Record<string, ChatPeer>>({});
     const [banner, setBanner] = useState<TopNotification | null>(null);
 
+    const activePeerRawRef = useRef<string | null>(null);
     const activePeerKeyRef = useRef<string | null>(null);
     const peersByKeyRef = useRef<Record<string, ChatPeer>>({});
     const unreadByPeerRef = useRef<Record<string, number>>({});
     const listenersRef = useRef<Set<IncomingListener>>(new Set());
+    const statusListenersRef = useRef<Set<StatusListener>>(new Set());
     const bannerTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
     useEffect(() => {
@@ -130,14 +142,17 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         const key = peer.username.toLowerCase();
         setPeersByKey((prev) => {
             const existing = prev[key];
-            const merged: ChatPeer = existing ? { ...existing, ...peer } : peer;
+            const merged: ChatPeer = existing
+                ? { ...existing, ...peer, house: peer.house ?? existing.house }
+                : peer;
 
             if (
                 existing &&
                 existing.id === merged.id &&
                 existing.username === merged.username &&
                 existing.name === merged.name &&
-                existing.imageUrl === merged.imageUrl
+                existing.imageUrl === merged.imageUrl &&
+                existing.house === merged.house
             ) {
                 return prev;
             }
@@ -182,7 +197,7 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         if (bannerTimerRef.current) clearTimeout(bannerTimerRef.current);
         bannerTimerRef.current = setTimeout(() => {
             setBanner(null);
-        }, 5500);
+        }, 6500);
     }, []);
 
     const dismissBanner = useCallback(() => {
@@ -190,61 +205,173 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         setBanner(null);
     }, []);
 
-    // Load conversation summaries from MongoDB on login/mount
+    // Load conversation summaries + persisted offline unread notifications on mount/login
     const refreshConversations = useCallback(async () => {
         if (!myUsername) return;
-        try {
-            const res = await axiosInstance.get(
+
+        const [convResult, notifResult] = await Promise.allSettled([
+            axiosInstance.get(
                 `/messages/conversations/${encodeURIComponent(myUsername)}`
-            );
-            const list: ConversationSummary[] = res.data?.data ?? res.data ?? [];
-            if (!Array.isArray(list)) return;
+            ),
+            // [NOTIF API #1] Fetch persisted unread notifications (sorted newest first)
+            axiosInstance.get(
+                `/notifications/unread/${encodeURIComponent(myUsername)}`
+            ),
+        ]);
 
-            const myLower = myUsername.toLowerCase();
-            const map: Record<string, DirectMessage> = {};
-            const peerUsernames: string[] = [];
+        const myLower = myUsername.toLowerCase();
+        const map: Record<string, DirectMessage> = {};
+        const peerUsernames = new Set<string>();
 
-            for (const conv of list) {
-                const participants = conv.participants ?? [];
-                const peerUsername = participants.find(
-                    (p) => p && p.toLowerCase() !== myLower
-                );
-                if (!peerUsername) continue;
+        if (convResult.status === "fulfilled") {
+            const list: ConversationSummary[] =
+                convResult.value.data?.data ?? convResult.value.data ?? [];
 
-                const sender = conv.lastMessageSender ?? peerUsername;
-                const recipient =
-                    sender.toLowerCase() === myLower
-                        ? peerUsername
-                        : myUsername;
+            if (Array.isArray(list)) {
+                for (const conv of list) {
+                    const participants = conv.participants ?? [];
+                    const peerUsername = participants.find(
+                        (p) => p && p.toLowerCase() !== myLower
+                    );
+                    if (!peerUsername) continue;
 
-                const previewMsg: DirectMessage = {
-                    id: conv.id ? `conv-${conv.id}` : undefined,
-                    conversationId: conv.id,
-                    senderUsername: sender,
-                    recipientUsername: recipient,
-                    content: conv.lastMessageContent ?? "",
-                    messageType: (conv.lastMessageType as MessageType) ?? "TEXT",
-                    timestamp: conv.lastMessageAt,
-                };
+                    const sender = conv.lastMessageSender ?? peerUsername;
+                    const recipient =
+                        sender.toLowerCase() === myLower
+                            ? peerUsername
+                            : myUsername;
 
-                const key = peerUsername.toLowerCase();
-                map[key] = previewMsg;
-                peerUsernames.push(peerUsername);
+                    map[peerUsername.toLowerCase()] = {
+                        id:
+                            conv.lastMessageId ??
+                            (conv.id ? `conv-${conv.id}` : undefined),
+                        conversationId: conv.id,
+                        senderUsername: sender,
+                        recipientUsername: recipient,
+                        content: conv.lastMessageContent ?? "",
+                        messageType:
+                            (conv.lastMessageType as MessageType) ?? "TEXT",
+                        status: conv.lastMessageStatus ?? "SENT",
+                        timestamp: conv.lastMessageAt,
+                    };
+                    peerUsernames.add(peerUsername);
+                }
             }
-
-            setLastMessageByPeer((prev) => ({ ...prev, ...map }));
-
-            await Promise.allSettled(
-                peerUsernames.map((uname) => hydratePeerByUsername(uname))
-            );
-        } catch {
-            // Non-fatal if user has no chats yet
         }
-    }, [myUsername, hydratePeerByUsername]);
+
+        let pendingOfflinePopups: ChatNotification[] = [];
+
+        if (notifResult.status === "fulfilled") {
+            const notifications: ChatNotification[] =
+                notifResult.value.data?.data ?? notifResult.value.data ?? [];
+
+            if (Array.isArray(notifications) && notifications.length > 0) {
+                const nextUnread: Record<string, number> = {};
+
+                for (const n of notifications) {
+                    if (!n.senderUsername) continue;
+                    const key = n.senderUsername.toLowerCase();
+                    if (activePeerKeyRef.current === key) continue;
+
+                    nextUnread[key] = Math.max(1, n.unreadCount ?? 1);
+                    peerUsernames.add(n.senderUsername);
+
+                    if (!map[key]) {
+                        map[key] = {
+                            id: n.lastMessageId,
+                            conversationId: n.conversationId,
+                            senderUsername: n.senderUsername,
+                            recipientUsername: myUsername,
+                            content: n.content ?? "",
+                            messageType: n.messageType ?? "TEXT",
+                            status: "DELIVERED",
+                            timestamp: n.timestamp,
+                        };
+                    }
+                }
+
+                setUnreadByPeer((prev) => ({ ...prev, ...nextUnread }));
+
+                pendingOfflinePopups = notifications.filter(
+                    (n) =>
+                        !n.notified &&
+                        n.senderUsername &&
+                        n.senderUsername.toLowerCase() !==
+                        activePeerKeyRef.current
+                );
+            }
+        }
+
+        if (Object.keys(map).length > 0) {
+            setLastMessageByPeer((prev) => ({ ...prev, ...map }));
+        }
+
+        const hydratedEntries = await Promise.all(
+            Array.from(peerUsernames).map(async (uname) => {
+                const resolved = await hydratePeerByUsername(uname);
+                return [uname.toLowerCase(), resolved] as const;
+            })
+        );
+        const resolvedByKey = new Map(hydratedEntries);
+
+        if (pendingOfflinePopups.length > 0) {
+            const newest = pendingOfflinePopups[0];
+            const key = newest.senderUsername.toLowerCase();
+            const peer = resolvedByKey.get(key) ?? peersByKeyRef.current[key];
+
+            showTopBanner({
+                peerUsername: newest.senderUsername,
+                displayName: getFirstName(peer?.name, newest.senderUsername),
+                imageUrl: peer?.imageUrl,
+                preview: formatSnippet(newest.messageType, newest.content),
+                unreadCount: Math.max(1, newest.unreadCount ?? 1),
+                otherThreadsCount: pendingOfflinePopups.length - 1,
+            });
+
+            // [NOTIF API #2] Mark offline popups as shown so reloads don't re-pop them
+            void axiosInstance
+                .patch(
+                    `/notifications/${encodeURIComponent(myUsername)}/notified`
+                )
+                .catch(() => {});
+        }
+    }, [myUsername, hydratePeerByUsername, showTopBanner]);
 
     useEffect(() => {
         void refreshConversations();
     }, [refreshConversations]);
+
+    const handleStatusEvent = useCallback((event: MessageStatusEvent) => {
+        statusListenersRef.current.forEach((fn) => fn(event));
+
+        const peerKey = event.recipientUsername?.toLowerCase();
+        if (!peerKey) return;
+
+        setLastMessageByPeer((prev) => {
+            const last = prev[peerKey];
+            if (!last) return prev;
+            if (
+                !event.messageId ||
+                last.id === event.messageId ||
+                (event.clientId && last.clientId === event.clientId)
+            ) {
+                return {
+                    ...prev,
+                    [peerKey]: { ...last, status: event.status },
+                };
+            }
+            return prev;
+        });
+    }, []);
+
+    const ackDeliveredRef = useRef<
+        (payload: {
+            messageId?: string;
+            clientId?: string;
+            senderUsername: string;
+        }) => void
+    >(() => {});
+    const ackSeenRef = useRef<(senderUsername: string) => void>(() => {});
 
     const handleIncomingMessage = useCallback(
         (msg: DirectMessage) => {
@@ -262,12 +389,36 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
             setLastMessageByPeer((prev) => ({ ...prev, [peerKey]: msg }));
             listenersRef.current.forEach((fn) => fn(msg));
 
-            if (!isMine && activePeerKeyRef.current !== peerKey) {
+            if (!isMine) {
+                const isViewingNow =
+                    activePeerKeyRef.current === peerKey &&
+                    typeof document !== "undefined" &&
+                    document.visibilityState === "visible";
+
+                if (isViewingNow) {
+                    ackSeenRef.current(peerUsername);
+                    // [NOTIF API #3a] Clear persisted notification when viewing live
+                    void axiosInstance
+                        .patch(
+                            `/notifications/${encodeURIComponent(myUsername)}/read/${encodeURIComponent(peerUsername)}`
+                        )
+                        .catch(() => {});
+                    return;
+                }
+
+                if (msg.id) {
+                    ackDeliveredRef.current({
+                        messageId: msg.id,
+                        clientId: msg.clientId,
+                        senderUsername: peerUsername,
+                    });
+                }
+
                 const nextUnread = (unreadByPeerRef.current[peerKey] ?? 0) + 1;
                 setUnreadByPeer((prev) => ({ ...prev, [peerKey]: nextUnread }));
 
                 const cachedPeer = peersByKeyRef.current[peerKey];
-                const preview = formatSnippet(msg);
+                const preview = formatSnippet(msg.messageType, msg.content);
 
                 showTopBanner({
                     peerUsername,
@@ -304,12 +455,20 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         isConnected,
         lastError,
         sendMessage: rawSendMessage,
+        ackDelivered,
+        ackSeen,
         reconnect,
     } = useOwlPostSocket({
         accessToken,
         currentUsername: myUsername,
         onMessageReceived: handleIncomingMessage,
+        onStatusReceived: handleStatusEvent,
     });
+
+    useEffect(() => {
+        ackDeliveredRef.current = ackDelivered;
+        ackSeenRef.current = ackSeen;
+    }, [ackDelivered, ackSeen]);
 
     const sendMessage = useCallback(
         (payload: {
@@ -340,15 +499,56 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         );
     }, []);
 
-    const setActivePeerUsername = useCallback(
-        (username: string | null) => {
-            activePeerKeyRef.current = username ? username.toLowerCase() : null;
-            if (username) {
-                markPeerRead(username);
+    const markConversationSeen = useCallback(
+        (peerUsername: string) => {
+            if (
+                typeof document !== "undefined" &&
+                document.visibilityState !== "visible"
+            ) {
+                return;
+            }
+            ackSeenRef.current(peerUsername);
+            markPeerRead(peerUsername);
+
+            if (myUsername) {
+                // [NOTIF API #3b] Clear persisted notification when opening/focusing thread
+                void axiosInstance
+                    .patch(
+                        `/notifications/${encodeURIComponent(myUsername)}/read/${encodeURIComponent(peerUsername)}`
+                    )
+                    .catch(() => {});
             }
         },
-        [markPeerRead]
+        [markPeerRead, myUsername]
     );
+
+    const setActivePeerUsername = useCallback(
+        (username: string | null) => {
+            activePeerRawRef.current = username;
+            activePeerKeyRef.current = username ? username.toLowerCase() : null;
+            if (username) {
+                markConversationSeen(username);
+            }
+        },
+        [markConversationSeen]
+    );
+
+    useEffect(() => {
+        const onVisible = () => {
+            if (
+                document.visibilityState === "visible" &&
+                activePeerRawRef.current
+            ) {
+                markConversationSeen(activePeerRawRef.current);
+            }
+        };
+        document.addEventListener("visibilitychange", onVisible);
+        window.addEventListener("focus", onVisible);
+        return () => {
+            document.removeEventListener("visibilitychange", onVisible);
+            window.removeEventListener("focus", onVisible);
+        };
+    }, [markConversationSeen]);
 
     const syncLastMessage = useCallback(
         (peerUsername: string, msg: DirectMessage) => {
@@ -362,6 +562,13 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
         listenersRef.current.add(listener);
         return () => {
             listenersRef.current.delete(listener);
+        };
+    }, []);
+
+    const subscribeStatus = useCallback((listener: StatusListener) => {
+        statusListenersRef.current.add(listener);
+        return () => {
+            statusListenersRef.current.delete(listener);
         };
     }, []);
 
@@ -384,8 +591,10 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
             registerPeer,
             setActivePeerUsername,
             markPeerRead,
+            markConversationSeen,
             syncLastMessage,
             subscribeIncoming,
+            subscribeStatus,
             refreshConversations,
         }),
         [
@@ -401,8 +610,10 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
             registerPeer,
             setActivePeerUsername,
             markPeerRead,
+            markConversationSeen,
             syncLastMessage,
             subscribeIncoming,
+            subscribeStatus,
             refreshConversations,
         ]
     );
@@ -452,6 +663,16 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                                         <span className="font-mono text-[9px] tracking-[0.2em] text-gold uppercase">
                                             New Owl Post
                                         </span>
+                                        {banner.otherThreadsCount &&
+                                        banner.otherThreadsCount > 0 ? (
+                                            <span className="font-mono text-[9px] text-muted-foreground">
+                                                · +{banner.otherThreadsCount}{" "}
+                                                more{" "}
+                                                {banner.otherThreadsCount === 1
+                                                    ? "chat"
+                                                    : "chats"}
+                                            </span>
+                                        ) : null}
                                     </div>
 
                                     <p className="mt-0.5 truncate text-xs text-muted-foreground">
