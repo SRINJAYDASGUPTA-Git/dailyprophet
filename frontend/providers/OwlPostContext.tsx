@@ -251,7 +251,7 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                         content: conv.lastMessageContent ?? "",
                         messageType:
                             (conv.lastMessageType as MessageType) ?? "TEXT",
-                        status: conv.lastMessageStatus ?? "SENT",
+                        status: conv.lastMessageStatus ?? "Sent",
                         timestamp: conv.lastMessageAt,
                     };
                     peerUsernames.add(peerUsername);
@@ -284,7 +284,7 @@ export function OwlPostProvider({ children }: { children: React.ReactNode }) {
                             recipientUsername: myUsername,
                             content: n.content ?? "",
                             messageType: n.messageType ?? "TEXT",
-                            status: "DELIVERED",
+                            status: "Delivered",
                             timestamp: n.timestamp,
                         };
                     }

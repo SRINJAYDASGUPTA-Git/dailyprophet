@@ -194,7 +194,7 @@ export function useOwlPostSocket({
 
             return {
                 ...wirePayload,
-                status: "SENDING",
+                status: "Sending",
                 timestamp: new Date().toISOString(),
             };
         },
@@ -214,7 +214,7 @@ export function useOwlPostSocket({
                     clientId,
                     senderUsername,
                     recipientUsername: currentUsername,
-                    status: "DELIVERED",
+                    status: "Delivered",
                 }),
             });
         },
@@ -234,7 +234,7 @@ export function useOwlPostSocket({
                 body: JSON.stringify({
                     senderUsername,
                     recipientUsername: currentUsername,
-                    status: "SEEN",
+                    status: "Seen",
                 }),
             });
         },

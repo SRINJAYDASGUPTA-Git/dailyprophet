@@ -34,7 +34,7 @@ public class DirectMessage {
     private Instant timestamp = Instant.now();
 
     @Builder.Default
-    private String status = MessageStatus.SENT.name ();
+    private String status = MessageStatus.SENT.getName ();
 
     @Transient
     private String clientId;

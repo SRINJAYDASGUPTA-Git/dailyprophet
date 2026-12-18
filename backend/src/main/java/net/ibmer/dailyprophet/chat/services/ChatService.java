@@ -50,7 +50,7 @@ public class ChatService {
 
         message.setConversationId(conversation.getId());
         message.setTimestamp(now);
-        message.setStatus(MessageStatus.SENT.name());
+        message.setStatus(MessageStatus.SENT.getName());
 
         DirectMessage saved = messageRepository.save(message);
         // Re-attach @Transient clientId so the sender matches the exact optimistic bubble
@@ -60,7 +60,7 @@ public class ChatService {
         conversation.setLastMessageContent(saved.getContent());
         conversation.setLastMessageSender(saved.getSenderUsername());
         conversation.setLastMessageType(saved.getMessageType());
-        conversation.setLastMessageStatus(MessageStatus.SENT.name ());
+        conversation.setLastMessageStatus(MessageStatus.SENT.getName ());
         conversation.setLastMessageAt(now);
         conversationRepository.save(conversation);
 
@@ -73,16 +73,16 @@ public class ChatService {
         }
 
         return messageRepository.findById(messageId)
-                .filter(msg -> msg.getStatus() == null || msg.getStatus ().equals (MessageStatus.SENT.name ()))
+                .filter(msg -> msg.getStatus() == null || msg.getStatus ().equals (MessageStatus.SENT.getName ()))
                 .map(msg -> {
-                    msg.setStatus(MessageStatus.DELIVERED.name ());
+                    msg.setStatus(MessageStatus.DELIVERED.getName ());
                     messageRepository.save(msg);
 
                     if (msg.getConversationId() != null) {
                         conversationRepository.findById(msg.getConversationId()).ifPresent(conv -> {
                             if (msg.getId().equals(conv.getLastMessageId())
-                                    && ! Objects.equals (conv.getLastMessageStatus (), MessageStatus.SEEN.name ())) {
-                                conv.setLastMessageStatus(MessageStatus.DELIVERED.name ());
+                                    && ! Objects.equals (conv.getLastMessageStatus (), MessageStatus.SEEN.getName ())) {
+                                conv.setLastMessageStatus(MessageStatus.DELIVERED.getName ());
                                 conversationRepository.save(conv);
                             }
                         });
@@ -94,7 +94,7 @@ public class ChatService {
                             .conversationId(msg.getConversationId())
                             .senderUsername(msg.getSenderUsername())
                             .recipientUsername(msg.getRecipientUsername())
-                            .status(MessageStatus.DELIVERED.name ())
+                            .status(MessageStatus.DELIVERED.getName ())
                             .build();
                 });
     }
@@ -109,7 +109,7 @@ public class ChatService {
             return Collections.emptyList();
         }
 
-        pending.forEach(msg -> msg.setStatus(MessageStatus.DELIVERED.name ()));
+        pending.forEach(msg -> msg.setStatus(MessageStatus.DELIVERED.getName ()));
         messageRepository.saveAll(pending);
 
         // Batch-update lastMessageStatus on affected conversations
@@ -126,8 +126,8 @@ public class ChatService {
             for (Conversations conv : conversationRepository.findAllById(convIds)) {
                 if (conv.getLastMessageId() != null
                         && deliveredIds.contains(conv.getLastMessageId())
-                        && ! Objects.equals (conv.getLastMessageStatus (), MessageStatus.SEEN.name ())) {
-                    conv.setLastMessageStatus(MessageStatus.DELIVERED.name ());
+                        && ! Objects.equals (conv.getLastMessageStatus (), MessageStatus.SEEN.getName ())) {
+                    conv.setLastMessageStatus(MessageStatus.DELIVERED.getName ());
                     toUpdate.add(conv);
                 }
             }
@@ -144,7 +144,7 @@ public class ChatService {
                 .map(sender -> MessageStatusEvent.builder()
                         .senderUsername(sender)
                         .recipientUsername(recipientUsername)
-                        .status(MessageStatus.DELIVERED.name ())
+                        .status(MessageStatus.DELIVERED.getName ())
                         .build())
                 .toList();
     }
@@ -164,12 +164,12 @@ public class ChatService {
                 return Optional.empty();
             }
 
-            unseen.forEach(msg -> msg.setStatus(MessageStatus.SEEN.name ()));
+            unseen.forEach(msg -> msg.setStatus(MessageStatus.SEEN.getName ()));
             messageRepository.saveAll(unseen);
 
             if (senderUsername.equals(conv.getLastMessageSender())
-                    && ! Objects.equals (conv.getLastMessageStatus (), MessageStatus.SEEN.name ())) {
-                conv.setLastMessageStatus(MessageStatus.SEEN.name ());
+                    && ! Objects.equals (conv.getLastMessageStatus (), MessageStatus.SEEN.getName ())) {
+                conv.setLastMessageStatus(MessageStatus.SEEN.getName ());
                 conversationRepository.save(conv);
             }
 
@@ -177,7 +177,7 @@ public class ChatService {
                     .conversationId(conv.getId())
                     .senderUsername(senderUsername)
                     .recipientUsername(recipientUsername)
-                    .status(MessageStatus.SEEN.name ())
+                    .status(MessageStatus.SEEN.getName ())
                     .build());
         });
     }

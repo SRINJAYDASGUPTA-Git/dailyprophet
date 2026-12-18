@@ -17,9 +17,9 @@ public interface DirectMessageRepository extends MongoRepository<DirectMessage, 
             Pageable pageable
     );
 
-    @Query("{ 'conversationId': ?0, 'senderUsername': ?1, 'status': { $ne: 'SEEN' } }")
+    @Query("{ 'conversationId': ?0, 'senderUsername': ?1, 'status': { $ne: 'Seen' } }")
     List<DirectMessage> findUnseenInConversation(String conversationId, String senderUsername);
 
-    @Query("{ 'recipientUsername': ?0, $or: [ { 'status': 'SENT' }, { 'status': null } ] }")
+    @Query("{ 'recipientUsername': ?0, $or: [ { 'status': 'Sent' }, { 'status': null } ] }")
     List<DirectMessage> findUndeliveredForRecipient(String recipientUsername);
 }
